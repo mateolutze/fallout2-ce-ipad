@@ -271,6 +271,10 @@ static int _gmouse_3d_modes_enabled = 1;
 // 0x518D38 gmouse_3d_current_mode
 static GameMouseMode gGameMouseMode = GAME_MOUSE_MODE_MOVE;
 
+// CE: The arrow is only there because of what is under the cursor, see
+// `gameMouseUpdateSmartMode`. The player has chosen to walk.
+static bool gGameMouseModeIsSmart = false;
+
 // 0x518D3C gmouse_3d_mode_nums
 static InterfaceFrameId gGameMouseModeFrmIds[GAME_MOUSE_MODE_COUNT] = {
     InterfaceFrameId::ActionMove,
@@ -508,6 +512,70 @@ static Object* gameMouseResolveObscuredObject(Object* coverObject, GameMouseActi
     gameMouseHighlightItem(itemObject);
     *primaryAction = GAME_MOUSE_ACTION_MENU_ITEM_USE;
     return itemObject;
+}
+
+// Tells if there is something to use or to talk to under the cursor. A tap on
+// anything else can only mean to walk there.
+//
+// `pressed` is for the moment when it is tapped: things behind a bush or a
+// fence are only within reach once they are outlined, see
+// `gameMouseResolveObscuredObject`.
+static bool gameMousePointsAtSomethingUsable(bool pressed)
+{
+    Object* object = gameMouseGetObjectUnderCursor(OBJ_TYPE_INVALID, true, gElevation);
+    if (object == nullptr) {
+        return false;
+    }
+
+    switch (FrmId(object).objectType()) {
+    case OBJ_TYPE_ITEM:
+        return true;
+    case OBJ_TYPE_CRITTER:
+        return object != gDude && gameMouseGetCritterPrimaryAction(object) != GAME_MOUSE_ACTION_MENU_ITEM_LOOK;
+    case OBJ_TYPE_SCENERY:
+        if (_obj_action_can_use(object)) {
+            // An open door is something to walk through, not to close.
+            return !objectIsDoor(object) || !objectIsOpen(object);
+        }
+        break;
+    case OBJ_TYPE_WALL:
+        if ((object->flags & (OBJECT_SHOOT_THRU | OBJECT_LIGHT_THRU)) == OBJECT_NONE) {
+            return false;
+        }
+        break;
+    default:
+        break;
+    }
+
+    Object* item = gameMouseGetObjectUnderCursor(OBJ_TYPE_ITEM, true, gElevation);
+    Object* corpse = gameMouseShouldHighlightCritter(true) ? gameMouseGetLootableCorpseUnderCursor() : nullptr;
+    return pressed
+        ? objectHasVisibleOutline(item) || objectHasVisibleOutline(corpse)
+        : item != nullptr || corpse != nullptr;
+}
+
+// CE: A mouse has a button to switch between walking and using. Pencil hovers
+// before it taps, so the game can tell what it is about to tap and does the
+// switching itself.
+static void gameMouseUpdateSmartMode(bool pressed)
+{
+    if (gGameMouseMode != GAME_MOUSE_MODE_MOVE && !gGameMouseModeIsSmart) {
+        // Something else has been chosen on purpose.
+        return;
+    }
+
+    // Everything costs action points in combat, so nothing should be left to
+    // chance there.
+    const bool usable = settings.pencil.smart_cursor
+        && pencilIsInUse()
+        && !isInCombat()
+        && gameMousePointsAtSomethingUsable(pressed);
+    if (usable == gGameMouseModeIsSmart) {
+        return;
+    }
+
+    gameMouseSetMode(usable ? GAME_MOUSE_MODE_ARROW : GAME_MOUSE_MODE_MOVE);
+    gGameMouseModeIsSmart = gGameMouseMode == GAME_MOUSE_MODE_ARROW;
 }
 
 static void gameMouseHandleCritterClick(Object* critter)
@@ -888,6 +956,17 @@ void gameMouseRefresh()
         return;
     }
 
+    // A tap that has begun goes to whatever it began on.
+    if (mouseGetEvent() == MouseButtonEvent::None) {
+        static unsigned int lastSmartUpdateTime = 0;
+        // Somebody might walk by under the cursor.
+        constexpr unsigned int kSmartUpdateDelayMs = 100;
+        if (mouseX != gGameMouseLastX || mouseY != gGameMouseLastY || getTicksSince(lastSmartUpdateTime) >= kSmartUpdateDelayMs) {
+            lastSmartUpdateTime = getTicks();
+            gameMouseUpdateSmartMode(false);
+        }
+    }
+
     unsigned int v3 = _get_bk_time();
     if (mouseX == gGameMouseLastX && mouseY == gGameMouseLastY) {
         // Pressing or releasing Ctrl changes where a move stops.
@@ -1196,6 +1275,10 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
             }
         }
         return;
+    }
+
+    if ((mouseEvent & MouseButtonEvent::LeftButtonDownRepeat) == MouseButtonEvent::LeftButtonDown) {
+        gameMouseUpdateSmartMode(true);
     }
 
     if ((mouseEvent & MouseButtonEvent::LeftButtonUp) != MouseButtonEvent::None) {
@@ -1669,6 +1752,8 @@ void gameMouseSetMode(GameMouseMode mode)
         return;
     }
 
+    gGameMouseModeIsSmart = false;
+
     gameMouseHideLandingMarker();
 
     if (mode == gGameMouseMode) {
@@ -1743,13 +1828,14 @@ void gameMouseSetMode(GameMouseMode mode)
 // 0x44CB6C
 GameMouseMode gameMouseGetMode()
 {
-    return gGameMouseMode;
+    // CE: What the player has chosen, not what is under the cursor right now.
+    return gGameMouseModeIsSmart ? GAME_MOUSE_MODE_MOVE : gGameMouseMode;
 }
 
 // 0x44CB74 gmouse_3d_toggle_mode
 void gameMouseCycleMode()
 {
-    GameMouseMode mode = static_cast<GameMouseMode>((gGameMouseMode + 1) % 3);
+    GameMouseMode mode = static_cast<GameMouseMode>((gameMouseGetMode() + 1) % 3);
 
     if (isInCombat()) {
         Object* item;

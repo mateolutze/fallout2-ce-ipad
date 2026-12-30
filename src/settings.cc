@@ -415,6 +415,7 @@ void initSettingsRegistry(bool isMapper)
 
 #define SECT pencil
     SETTING(enabled);
+    SETTING(smart_cursor);
     SETTING(action_wheel);
     SETTING_P(hover_steadiness, clamp(0.0, 4.0));
     SETTING(haptics);

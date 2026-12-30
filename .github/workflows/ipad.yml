@@ -119,7 +119,7 @@ jobs:
           (cd out/build/ios && cpack -C RelWithDebInfo)
           mkdir -p out/dist
           mv out/build/ios/fallout2-ce.ipa out/dist/FalloutPencil.ipa
-          cp LICENSE.md out/dist/
+          cp LICENSE.md THIRD_PARTY_LICENSES.txt out/dist/
           unzip -l out/dist/FalloutPencil.ipa
 
       - name: Upload

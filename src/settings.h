@@ -316,6 +316,11 @@ struct PencilSettings {
     // Apple Pencil support. When off, Pencil is just another finger.
     bool enabled = true;
 
+    // Tapping the ground walks there, and tapping anything that can be used or
+    // talked to does that. When off, the player has to choose between the two
+    // cursors, the way it works with a mouse.
+    bool smart_cursor = true;
+
     // Squeezing over the map opens the action wheel. When off, it switches
     // between cursor modes like the right mouse button does.
     bool action_wheel = true;

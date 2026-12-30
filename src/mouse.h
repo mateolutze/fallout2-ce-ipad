@@ -81,6 +81,21 @@ void mouseSetSensitivity(double value);
 void mouseGetPositionInWindow(int win, int* x, int* y);
 bool mouseHitTestInWindow(int win, int left, int top, int right, int bottom);
 void mouseGetWheel(int* x, int* y);
+
+// Fingers that drag the world map, see `mouseTakeDrag`.
+struct MouseDrag {
+    // Where on the screen they started.
+    int startX = 0;
+    int startY = 0;
+
+    // How far they have gone since the last time.
+    int x = 0;
+    int y = 0;
+};
+
+// CE: What fingers have dragged on the world map since this was last called.
+// Only once Pencil is in use, fingers steer the cursor otherwise.
+MouseDrag mouseTakeDrag();
 void convertMouseWheelToArrowKey(int* keyCodePtr);
 MouseButtonEvent mouse_get_last_buttons();
 

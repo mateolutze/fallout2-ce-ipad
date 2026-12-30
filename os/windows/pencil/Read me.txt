@@ -1,0 +1,46 @@
+FALLOUT PENCIL - Windows test version
+
+This lets you try the Pencil controls of the iPad version on a computer. The
+mouse stands in for Apple Pencil Pro.
+
+
+START
+
+1. Unzip everything into a new folder, for example on your desktop.
+2. Double-click "Try Pencil controls".
+
+It finds Fallout 2 if you have it from GOG or Steam, and asks for its folder if
+not. It only reads the game files. Saves and settings stay in this folder.
+
+Windows may warn you because the program is not signed. If you trust it, choose
+"More info", then "Run anyway".
+
+
+THE MOUSE AS PENCIL
+
+  Move the mouse         Hover
+  Left button            Touch with the tip
+  Left button, held      Hold still: opens a menu, slide to choose
+  Right button           Squeeze: opens the action wheel
+  Middle button          Double tap: switches between the items in your hands
+
+Click PENCIL in the corner of the main menu for left or right hand, 11-inch or
+13-inch, and the size of the picture. The last two change with the next start.
+
+
+THE FIRST FALLOUT
+
+It needs the mod Fallout Et Tu: https://github.com/rotators/Fo1in2
+Set it up in a copy of your Fallout 2 folder, unzip these files into the folder
+Fallout1in2, and double-click "Try Pencil controls" there.
+
+
+ABOUT
+
+This is a modified version of Fallout 2 Community Edition. The original project
+did not make these changes and does not support them.
+Source code and problem reports: https://github.com/mateolutze/fallout2-ce-ipad
+
+A free fan project, not for sale. It does not come with the games and has nothing
+to do with the companies that own them. See LICENSE.md for the terms, and
+THIRD_PARTY_LICENSES.txt for the libraries it uses.

@@ -457,6 +457,7 @@ if(APPLE)
             "os/ios/AppIcon.xcassets"
             "os/ios/LaunchScreen.storyboard"
             "LICENSE.md"
+            "THIRD_PARTY_LICENSES.txt"
         )
 
         # The tool that makes ce.dat cannot run while building for iPad, so the

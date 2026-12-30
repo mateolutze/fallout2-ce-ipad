@@ -8,7 +8,7 @@ Play **Fallout** and **Fallout 2** on an iPad Pro, with controls designed around
 > It is a free fan project. It does not come with the games, and it has nothing to do with the companies that own them.
 
 > [!NOTE]
-> This is an early version. The game itself has been tested with a simulated Pencil, but not many real iPads have run it yet.
+> This is an early version. It has been tested with a simulated Pencil, but not on a real iPad yet.
 
 ## Controls
 
@@ -17,14 +17,17 @@ Fallout was made for a mouse, and shows a lot when the cursor rests on something
 | Pencil | What it does |
 | --- | --- |
 | Hover | Moves the cursor. Rest it on something to see hit chances, move costs, and what you can do with it |
-| Tap | Clicks exactly where the tip touches |
+| Tap the ground | Walks there |
+| Tap a person or a thing | Talks to them, picks it up, opens it, uses it |
 | Hold and slide | Opens the menu of a person or a thing. Slide to what you want and let go |
 | Squeeze | Opens the action wheel around the tip. Tap an action, or keep squeezing, slide over it and let go |
 | Double tap | Switches between the items in your hands |
 
 In the inventory, drag an item to move it, tap it to look at it, and hold it for its menu.
 
-Fingers drag the map and can tap buttons. A hand that rests on the screen next to Pencil does nothing.
+Fingers drag the map, also the one of the world, and can tap buttons. Tap with two fingers to get back to your character. A hand that rests on the screen next to Pencil does nothing.
+
+In combat every tap can cost action points, so there you choose on the action wheel whether to move, attack, or use something.
 
 ## Settings
 
@@ -33,6 +36,7 @@ Tap **PENCIL** in the corner of the main menu, or in the options of a running ga
 - **Pencil hand**: the action wheel is mirrored for left-handed players, and hit chances and menus show up where your hand does not cover them.
 - **iPad Pro**: 11-inch, 13-inch, or automatic. Picks a resolution where pixels stay sharp.
 - **Picture**: large and easy to read, or smaller with more of the map.
+- **Cursor**: *smart* finds out from what you tap whether to walk or to use it. With *classic* you choose between the two yourself, like with the right mouse button in the original.
 - **Squeeze**, **steady hand** and **haptics**: change how Pencil behaves.
 
 ## Installation
@@ -55,11 +59,14 @@ Then bring over the whole Fallout 2 folder as described above. The app finds bot
 
 ### If something goes wrong
 
+- **Pencil takes a screenshot or opens a Quick Note** when you use it near the bottom corners: turn off both corners in Settings, *Apple Pencil*.
+- **Nothing happens when you squeeze**: in Settings, *Apple Pencil*, the squeeze must not be off or set to a shortcut.
+
 The app keeps a file called `debug.log` next to the game files. You can find it in the Files app under *On My iPad*, *Fallout Pencil*. Please attach it when you report a problem.
 
 ## Trying it without an iPad
 
-The Pencil controls also work with a mouse. Start the game with `"[pencil]simulate_with_mouse=1"` to make moving the mouse hover, the left button the tip, the right button a squeeze, and the middle button a double tap.
+The Pencil controls also work with a mouse. Start the game with `"[pencil]simulate_with_mouse=1"` to make moving the mouse hover, the left button the tip, the right button a squeeze, and the middle button a double tap. On Windows, [Try Pencil controls.bat](os/windows/pencil) does this, and finds Fallout 2 by itself if it comes from GOG or Steam.
 
 ---
 

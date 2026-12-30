@@ -83,6 +83,13 @@ namespace {
             [](int option) { settings.ipad.picture_scale = option == 0 ? 3 : 2; },
         },
         {
+            "CURSOR",
+            { "SMART", "CLASSIC" },
+            "Smart walks when you tap the ground, and uses or talks to whatever else you tap. Classic lets you choose.",
+            []() { return settings.pencil.smart_cursor ? 0 : 1; },
+            [](int option) { settings.pencil.smart_cursor = option == 0; },
+        },
+        {
             "SQUEEZE",
             { "ACTION WHEEL", "NEXT CURSOR" },
             "What squeezing Pencil over the map does.",

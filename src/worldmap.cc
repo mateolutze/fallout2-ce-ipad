@@ -577,6 +577,7 @@ static int wmInterfaceInit();
 static int wmInterfaceExit();
 static int wmInterfaceScroll(int dx, int dy, bool* successPtr);
 static int wmInterfaceScrollPixel(int stepX, int stepY, int dx, int dy, bool* success, bool shouldRefresh);
+static bool wmViewContainsPoint(int x, int y);
 static void wmMouseBkProc();
 static int wmMarkSubTileOffsetVisited(int tile, int subtileX, int subtileY, int offsetX, int offsetY);
 static int wmMarkSubTileOffsetKnown(int tile, int subtileX, int subtileY, int offsetX, int offsetY);
@@ -3866,6 +3867,12 @@ static int wmWorldMapFunc(int a1)
             }
         }
 
+        // CE: Fingers drag the map along.
+        const MouseDrag drag = mouseTakeDrag();
+        if ((drag.x != 0 || drag.y != 0) && wmViewContainsPoint(drag.startX, drag.startY)) {
+            wmInterfaceScrollPixel(abs(drag.x), abs(drag.y), -drag.x, -drag.y, nullptr, true);
+        }
+
         if (map != MAP_INVALID || rc == -1) {
             break;
         }
@@ -5651,6 +5658,19 @@ static int wmInterfaceScrollPixel(int stepX, int stepY, int dx, int dy, bool* su
     }
 
     return 0;
+}
+
+// CE: Tells if a point on the screen is on the visible part of the world.
+static bool wmViewContainsPoint(int x, int y)
+{
+    Rect rect;
+    if (windowGetRect(wmBkWin, &rect) != 0) {
+        return false;
+    }
+
+    x -= rect.left + WM_VIEW_X;
+    y -= rect.top + WM_VIEW_Y;
+    return x >= 0 && x < worldmapLayout.viewWidth() && y >= 0 && y < worldmapLayout.viewHeight();
 }
 
 // 0x4C32EC wmMouseBkProc

@@ -8,6 +8,7 @@
 
 #include "color.h"
 #include "dinput.h"
+#include "game.h"
 #include "game_mouse.h"
 #include "input.h"
 #include "interface.h"
@@ -591,6 +592,33 @@ static void mouseDragMap(const Gesture& gesture)
     }
 }
 
+static MouseDrag mouseDrag;
+
+// The world map scrolls by single pixels, so it can stay right under the
+// finger.
+static void mouseDragWorldMap(const Gesture& gesture)
+{
+    static int lastX;
+    static int lastY;
+
+    if (gesture.state == kBegan) {
+        mouseDrag = { gesture.x, gesture.y, 0, 0 };
+    } else {
+        mouseDrag.x += gesture.x - lastX;
+        mouseDrag.y += gesture.y - lastY;
+    }
+    lastX = gesture.x;
+    lastY = gesture.y;
+}
+
+MouseDrag mouseTakeDrag()
+{
+    const MouseDrag drag = mouseDrag;
+    mouseDrag.x = 0;
+    mouseDrag.y = 0;
+    return drag;
+}
+
 // Once Pencil is in use fingers take on a different role. They no longer steer
 // the cursor: they drag the map, and tap things directly. A hand resting on
 // the screen next to Pencil does nothing at all.
@@ -639,6 +667,13 @@ static bool mouseHandleGestureNextToPencil(const Gesture& gesture, bool pencilAc
     }
 
     if (gameMouseIsActive()) {
+        if (gesture.type == kTap && gesture.numberOfTouches == 2) {
+            // Back to the player. There is no Home key on an iPad.
+            releaseButtons();
+            enqueueInputEvent(KEY_HOME);
+            return true;
+        }
+
         if (gesture.type == kPan && gesture.numberOfTouches <= 2) {
             releaseButtons();
             mouseDragMap(gesture);
@@ -649,6 +684,12 @@ static bool mouseHandleGestureNextToPencil(const Gesture& gesture, bool pencilAc
             releaseButtons();
             return true;
         }
+    }
+
+    if (gesture.type == kPan && gesture.numberOfTouches <= 2 && GameMode::getCurrentGameMode() == GameMode::kWorldmap) {
+        releaseButtons();
+        mouseDragWorldMap(gesture);
+        return true;
     }
 
     // Gestures with three and more fingers are shortcuts, they do not touch
