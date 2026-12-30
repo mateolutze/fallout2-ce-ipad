@@ -669,6 +669,10 @@ IpadScreen screenGetIpadResolution()
     if (!screen.isValid()) {
         screen = pencilBridgeGetScreen();
     }
+    if (!screen.isValid()) {
+        // On a computer there is nothing to find out.
+        screen = ipadScreenOfSize(kIpadScreenSize11);
+    }
     return ipadScreenGetResolution(screen, settings.ipad.picture_scale);
 }
 
