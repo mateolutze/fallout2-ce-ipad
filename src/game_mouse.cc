@@ -2067,10 +2067,13 @@ int gameMouseRenderPrimaryAction(int x, int y, GameMouseActionMenuItem menuItem,
             return -1;
         }
 
-        arrowFrmDest += menuItemFrmWidth;
+        // The arrow points at the right edge of the frame, no matter how much of
+        // it the art takes up.
+        menuItemFrmDest += gGameMouseActionPickFrmWidth - menuItemFrmWidth - arrowFrmWidth;
+        arrowFrmDest += gGameMouseActionPickFrmWidth - arrowFrmWidth;
 
         gGameMouseActionPickFrm->xOffsets[0] = -gGameMouseActionPickFrm->xOffsets[0];
-        _gmouse_3d_pick_frame_hot_x += menuItemFrmWidth + arrowFrmWidth;
+        _gmouse_3d_pick_frame_hot_x += gGameMouseActionPickFrmWidth;
 
         if (maxY >= height) {
             _gmouse_3d_pick_frame_hot_y += shiftY;
@@ -2220,10 +2223,11 @@ int gameMouseRenderActionMenuItems(int x, int y, const GameMouseActionMenuItem* 
             return -1;
         }
 
-        arrowFrmDest += menuItemWidth;
+        menuItemFrmDest += gGameMouseActionMenuFrmWidth - menuItemWidth - arrowWidth;
+        arrowFrmDest += gGameMouseActionMenuFrmWidth - arrowWidth;
 
         gGameMouseActionMenuFrm->xOffsets[0] = -gGameMouseActionMenuFrm->xOffsets[0];
-        _gmouse_3d_menu_frame_hot_x += menuItemWidth + arrowWidth;
+        _gmouse_3d_menu_frame_hot_x += gGameMouseActionMenuFrmWidth;
         if (maxY >= height) {
             _gmouse_3d_menu_frame_hot_y += shiftY;
             gGameMouseActionMenuFrm->yOffsets[0] -= shiftY;

@@ -1,3 +1,70 @@
+# Fallout Pencil
+
+Play **Fallout** and **Fallout 2** on an iPad Pro, with controls designed around **Apple Pencil Pro**.
+
+> [!IMPORTANT]
+> This is a **modified version** of [Fallout 2 Community Edition](https://github.com/fallout2-ce/fallout2-ce). The original project did not make these changes and does not support them, so please report problems with this app here and not there.
+>
+> It is a free fan project. It does not come with the games, and it has nothing to do with the companies that own them.
+
+> [!NOTE]
+> This is an early version. The game itself has been tested with a simulated Pencil, but not many real iPads have run it yet.
+
+## Controls
+
+Fallout was made for a mouse, and shows a lot when the cursor rests on something. A finger cannot do that. Pencil can, by hovering above the screen.
+
+| Pencil | What it does |
+| --- | --- |
+| Hover | Moves the cursor. Rest it on something to see hit chances, move costs, and what you can do with it |
+| Tap | Clicks exactly where the tip touches |
+| Hold and slide | Opens the menu of a person or a thing. Slide to what you want and let go |
+| Squeeze | Opens the action wheel around the tip. Tap an action, or keep squeezing, slide over it and let go |
+| Double tap | Switches between the items in your hands |
+
+In the inventory, drag an item to move it, tap it to look at it, and hold it for its menu.
+
+Fingers drag the map and can tap buttons. A hand that rests on the screen next to Pencil does nothing.
+
+## Settings
+
+Tap **PENCIL** in the corner of the main menu, or in the options of a running game.
+
+- **Pencil hand**: the action wheel is mirrored for left-handed players, and hit chances and menus show up where your hand does not cover them.
+- **iPad Pro**: 11-inch, 13-inch, or automatic. Picks a resolution where pixels stay sharp.
+- **Picture**: large and easy to read, or smaller with more of the map.
+- **Squeeze**, **steady hand** and **haptics**: change how Pencil behaves.
+
+## Installation
+
+You need an iPad that works with Apple Pencil Pro and has iPadOS 17.5 or later. The app is made for the M4 and M5 iPad Pro. You also need your own copy of [Fallout 2](https://www.gog.com/game/fallout_2).
+
+1. **Get the game folder ready.** Install Fallout 2 on a computer. Copy its folder to a USB-C drive or to iCloud Drive.
+2. **Install the app.** Download `FalloutPencil.ipa` and put it on your iPad with [Sideloadly](https://sideloadly.io/) or [AltStore](https://altstore.io/). Apps installed with a free Apple Account stop working after 7 days and have to be installed again. Your saves stay.
+3. **Start the app** and choose the Fallout 2 folder. The app copies what it needs.
+
+### Playing the first Fallout
+
+The first Fallout runs with the help of the mod [Fallout Et Tu](https://github.com/rotators/Fo1in2), for which you need both games. Set it up on the computer before step 1:
+
+1. Make a copy of the Fallout 2 folder outside of `C:\Program Files`.
+2. Unpack Fallout Et Tu into it, so that there is a folder called `Fallout1in2` inside.
+3. Start `UNDAT.EXE`, select `MASTER.DAT` of the first Fallout, and select the `Fallout1in2` folder as the target.
+
+Then bring over the whole Fallout 2 folder as described above. The app finds both games and lets you choose.
+
+### If something goes wrong
+
+The app keeps a file called `debug.log` next to the game files. You can find it in the Files app under *On My iPad*, *Fallout Pencil*. Please attach it when you report a problem.
+
+## Trying it without an iPad
+
+The Pencil controls also work with a mouse. Start the game with `"[pencil]simulate_with_mouse=1"` to make moving the mouse hover, the left button the tip, the right button a squeeze, and the middle button a double tap.
+
+---
+
+Everything below is about the original project.
+
 # Fallout 2: Community Engine
 
 Fallout 2:CE is a fully working re-implementation of the classic Fallout engine, optimized for a hassle-free experience on multiple platforms, including Windows, Mac, iOS, BSD, Android, and Linux.  It provides high resolution support, quality-of-life improvements, and dozens upon dozens of bug fixes.

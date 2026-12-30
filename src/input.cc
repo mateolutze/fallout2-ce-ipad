@@ -1013,7 +1013,11 @@ static bool handleVideoEvent(const SDL_Event& event)
     return false;
 }
 
-// Lets a mouse stand in for Pencil, see `PencilSettings`.
+// Where the mouse is while it stands in for Pencil, see `PencilSettings`.
+static float mousePencilX;
+static float mousePencilY;
+static bool mousePencilIsNear = false;
+
 static bool handleMouseAsPencil(const SDL_Event& event)
 {
     if (!settings.pencil.simulate_with_mouse) {
@@ -1023,12 +1027,21 @@ static bool handleMouseAsPencil(const SDL_Event& event)
     const unsigned int now = SDL_GetTicks();
     switch (event.type) {
     case SDL_MOUSEMOTION:
+        mousePencilX = event.motion.x;
+        mousePencilY = event.motion.y;
+        mousePencilIsNear = true;
         if (pencilTipIsDown()) {
             pencilHandleTip(PencilTipPhase::Moved, event.motion.x, event.motion.y, now);
         } else {
             pencilHandleHover(event.motion.x, event.motion.y, now);
         }
         return true;
+    case SDL_WINDOWEVENT:
+        if (event.window.event == SDL_WINDOWEVENT_LEAVE) {
+            mousePencilIsNear = false;
+            pencilHandleHoverEnd(now);
+        }
+        return false;
     case SDL_MOUSEBUTTONDOWN:
     case SDL_MOUSEBUTTONUP: {
         const bool pressed = event.type == SDL_MOUSEBUTTONDOWN;
@@ -1052,6 +1065,21 @@ static bool handleMouseAsPencil(const SDL_Event& event)
     }
 }
 
+static void updateMouseAsPencil()
+{
+    if (!settings.pencil.simulate_with_mouse) {
+        return;
+    }
+
+    // There are two pixels to a point on every iPad Pro.
+    pencilConfigure(2.0f / settings.ipad.picture_scale, static_cast<float>(settings.pencil.hover_steadiness));
+
+    // A mouse can be perfectly still, which is not something Pencil does.
+    if (mousePencilIsNear && !pencilTipIsDown()) {
+        pencilHandleHover(mousePencilX, mousePencilY, SDL_GetTicks());
+    }
+}
+
 // 0x4C9CF0
 void _GNW95_process_message()
 {
@@ -1060,6 +1088,7 @@ void _GNW95_process_message()
     // it again.
 
     pencilBridgeUpdate();
+    updateMouseAsPencil();
 
     KeyboardData keyboardData;
     SDL_Event e;

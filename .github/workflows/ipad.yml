@@ -19,7 +19,7 @@ defaults:
 
 jobs:
   test:
-    name: Pencil logic tests
+    name: Tests
 
     runs-on: ubuntu-latest
 
@@ -30,10 +30,10 @@ jobs:
       - name: Test
         run: |
           flags="-std=c++17 -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc"
-          c++ $flags tests/pencil_test.cc src/pencil.cc -o /tmp/pencil_test
-          c++ $flags tests/ipad_screen_test.cc src/ipad_screen.cc -o /tmp/ipad_screen_test
-          /tmp/pencil_test
-          /tmp/ipad_screen_test
+          for name in pencil ipad_screen game_import; do
+            c++ $flags tests/${name}_test.cc src/$name.cc -o /tmp/${name}_test
+            /tmp/${name}_test
+          done
 
   ce-dat:
     name: Build ce.dat
@@ -65,6 +65,14 @@ jobs:
           name: ce-dat
           path: out/ce-dat
 
+      # Checking what the compiler can do takes a quarter of an hour.
+      - name: Cache
+        uses: actions/cache@v5
+        with:
+          path: out/build/ios
+          key: ipad-${{ matrix.runner }}-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json', 'third_party/**') }}
+          restore-keys: ipad-${{ matrix.runner }}-
+
       - name: Configure
         run: |
           xcodebuild -version
@@ -79,13 +87,31 @@ jobs:
 
       - name: Pack
         run: |
-          cd out/build/ios
-          cpack -C RelWithDebInfo
-          unzip -l fallout2-ce.ipa
+          rm -rf out/build/ios/_CPack_Packages out/build/ios/*.ipa
+          (cd out/build/ios && cpack -C RelWithDebInfo)
+          mkdir -p out/dist
+          mv out/build/ios/fallout2-ce.ipa out/dist/FalloutPencil.ipa
+          cp LICENSE.md out/dist/
+          unzip -l out/dist/FalloutPencil.ipa
 
       - name: Upload
+        id: upload
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: fallout-pencil-ipa-${{ matrix.runner }}
-          path: out/build/ios/fallout2-ce.ipa
-          retention-days: 14
+          name: FalloutPencil-${{ matrix.runner }}
+          path: out/dist
+          retention-days: 30
+
+      - name: Wait before uploading again
+        if: steps.upload.outcome == 'failure'
+        run: sleep 60
+
+      - name: Upload again
+        if: steps.upload.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: FalloutPencil-${{ matrix.runner }}
+          path: out/dist
+          retention-days: 30
+          overwrite: true

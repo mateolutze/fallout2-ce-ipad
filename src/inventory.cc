@@ -364,6 +364,7 @@ static void inventorySetCursor(int cursor);
 static void inventoryItemSlotOnMouseEnter(int btn, int keyCode);
 static void inventoryItemSlotOnMouseExit(int btn, int keyCode);
 static void _inven_update_lighting(Object* activeItem);
+static bool inventoryPressOpensMenu();
 static void _inven_pickup(int keyCode, int indexOffset);
 static void _switch_hand(Object* sourceItem, Object** targetSlot, Object** sourceSlot, int itemIndex);
 static void _adjust_fid();
@@ -1782,11 +1783,16 @@ void inventoryOpen()
                 }
             } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
                 if ((keyCode >= 1000 && keyCode < 1000 + inventoryLayout.visibleSlots) || keyCode == INVENTORY_HAND_RIGHT_KEY || keyCode == INVENTORY_HAND_LEFT_KEY || keyCode == INVENTORY_ARMOR_KEY) {
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                    if (inventoryPressOpensMenu()) {
                         inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_NORMAL);
                     } else {
                         _inven_pickup(keyCode, _stack_offset[_curr_stack]);
                     }
+                } else if (pencilTipIsDown() && (mouseEvent & MouseButtonEvent::LeftButtonRepeat) == MouseButtonEvent::None) {
+                    // A tap next to the items goes back from the description
+                    // of one of them.
+                    inventoryRenderSummary();
+                    windowRefresh(gInventoryWindow);
                 }
             }
         }
@@ -2881,6 +2887,71 @@ static void _inven_update_lighting(Object* activeItem)
     }
 }
 
+// What Pencil does with an item. A mouse needs one cursor to move items and
+// another one for their menus, and the right button to switch between them.
+// Pencil does everything with either: it moves an item by dragging, looks at it
+// with a tap, and opens its menu when it is held still.
+enum class InventoryPencilPress {
+    None,
+    Drag,
+    Tap,
+    Hold,
+};
+
+static InventoryPencilPress inventoryPencilPress = InventoryPencilPress::None;
+
+// Waits to see what Pencil is up to, which it gives away by moving, by lifting,
+// or by doing neither for a while.
+static InventoryPencilPress inventoryWaitForPencil()
+{
+    constexpr unsigned int kHoldMs = 400;
+
+    int startX;
+    int startY;
+    mouseGetPosition(&startX, &startY);
+
+    const unsigned int start = getTicks();
+    while (getTicksSince(start) < kHoldMs) {
+        scheduler.finishUpdate();
+        inputGetInput();
+
+        if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+            return InventoryPencilPress::Drag;
+        }
+
+        int x;
+        int y;
+        mouseGetPosition(&x, &y);
+        if (x != startX || y != startY) {
+            return InventoryPencilPress::Drag;
+        }
+
+        const MouseButtonEvent event = mouseGetEvent();
+        if ((event & MouseButtonEvent::LeftButtonUp) != MouseButtonEvent::None) {
+            return InventoryPencilPress::Tap;
+        }
+        if (event == MouseButtonEvent::None) {
+            // The system took the touch away.
+            return InventoryPencilPress::Drag;
+        }
+    }
+
+    pencilPlayHaptic(SDL_GetTicks());
+    return InventoryPencilPress::Hold;
+}
+
+// Tells if a press on an item is for `inventoryWindowOpenContextMenu`, rather
+// than for moving the item.
+static bool inventoryPressOpensMenu()
+{
+    if (pencilTipIsDown()) {
+        inventoryPencilPress = inventoryWaitForPencil();
+        return inventoryPencilPress != InventoryPencilPress::Drag;
+    }
+
+    return gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW;
+}
+
 // 0x470DB8
 static void _inven_pickup(int buttonCode, int indexOffset)
 {
@@ -3288,7 +3359,7 @@ void inventoryOpenUseItemOn(Object* targetObj)
                 }
             } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
                 if (keyCode >= 1000 && keyCode < 1000 + gInventorySlotsCount) {
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                    if (inventoryPressOpensMenu()) {
                         inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_USE_ITEM_ON);
                     } else {
                         int inventoryItemIndex = _pud->length - (_stack_offset[_curr_stack] + keyCode - 1000 + 1);
@@ -4518,26 +4589,34 @@ static void inventoryExamineItem(Object* critter, Object* item)
 // 0x47304C
 static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
 {
+    const InventoryPencilPress pencilPress = std::exchange(inventoryPencilPress, InventoryPencilPress::None);
+
     Object* item;
     Object** itemSlot;
     Object* owner;
 
     int quantity = _inven_from_button(keyCode, &item, &itemSlot, &owner);
     if (quantity == 0) {
+        if (pencilPress == InventoryPencilPress::Tap && inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) {
+            // An empty slot is as good a place as any to go back from the
+            // description of an item.
+            inventoryRenderSummary();
+            windowRefresh(gInventoryWindow);
+        }
         return;
     }
 
     ItemType itemType = itemGetType(item);
 
-    MouseButtonEvent mouseEvent;
-    do {
-        inputGetInput();
+    // Pencil has already been waited for.
+    MouseButtonEvent mouseEvent = MouseButtonEvent::None;
+    if (pencilPress == InventoryPencilPress::Tap) {
+        mouseEvent = MouseButtonEvent::LeftButtonUp;
+    } else if (pencilPress == InventoryPencilPress::Hold) {
+        mouseEvent = MouseButtonEvent::LeftButtonDownRepeat;
+    }
 
-        if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) {
-            _display_body(FrmId::Empty(), INVENTORY_WINDOW_TYPE_NORMAL);
-        }
-
-        mouseEvent = mouseGetEvent();
+    while ((mouseEvent & MouseButtonEvent::LeftButtonDownRepeat) != MouseButtonEvent::LeftButtonDownRepeat) {
         if ((mouseEvent & MouseButtonEvent::LeftButtonUp) != MouseButtonEvent::None) {
             if (inventoryWindowType != INVENTORY_WINDOW_TYPE_NORMAL) {
                 objectLookAtFunc(_stack[0], item, gInventoryPrintItemDescriptionHandler);
@@ -4549,7 +4628,14 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
         }
 
         scheduler.finishUpdate();
-    } while ((mouseEvent & MouseButtonEvent::LeftButtonDownRepeat) != MouseButtonEvent::LeftButtonDownRepeat);
+        inputGetInput();
+
+        if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) {
+            _display_body(FrmId::Empty(), INVENTORY_WINDOW_TYPE_NORMAL);
+        }
+
+        mouseEvent = mouseGetEvent();
+    }
 
     inventorySetCursor(INVENTORY_WINDOW_CURSOR_BLANK);
 
@@ -5194,7 +5280,7 @@ int inventoryOpenLooting(Object* looter, Object* target)
                 }
             } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
                 if (keyCode >= 1000 && keyCode < 1000 + gInventorySlotsCount) {
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                    if (inventoryPressOpensMenu()) {
                         inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
                     } else {
                         int slotIndex = keyCode - 1000;
@@ -5220,7 +5306,7 @@ int inventoryOpenLooting(Object* looter, Object* target)
                         keyCode = -1;
                     }
                 } else if (keyCode >= 2000 && keyCode < 2000 + gInventorySlotsCount) {
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                    if (inventoryPressOpensMenu()) {
                         inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
                     } else {
                         int slotIndex = keyCode - 2000;
@@ -5245,7 +5331,7 @@ int inventoryOpenLooting(Object* looter, Object* target)
                     }
                 } else if ((keyCode == PARTY_WEAPON_SLOT_KEY || keyCode == PARTY_ARMOR_SLOT_KEY)
                     && hasPartySlots()) {
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                    if (inventoryPressOpensMenu()) {
                         inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
                     } else {
                         handlePartySlotPickup(keyCode == PARTY_WEAPON_SLOT_KEY ? InvenSlot::RightHand : InvenSlot::Armor);
@@ -6112,7 +6198,7 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
                 }
             } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
                 if (keyCode >= 1000 && keyCode <= 1000 + gInventorySlotsCount) {
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                    if (inventoryPressOpensMenu()) {
                         inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_TRADE);
                         barterDisplayTables(win, playerTable, nullptr, -1);
                     } else {
@@ -6131,7 +6217,7 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
                     keyCode = -1;
                 } else if (keyCode >= 2000 && keyCode <= 2000 + gInventorySlotsCount) {
                     // merchant inventory
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                    if (inventoryPressOpensMenu()) {
                         inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_TRADE);
                         barterDisplayTables(win, nullptr, bartererTable, -1);
                     } else {
@@ -6149,7 +6235,7 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
                     keyCode = -1;
                 } else if (keyCode >= 2300 && keyCode <= 2300 + gInventorySlotsCount) {
                     // player table (offer)
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                    if (inventoryPressOpensMenu()) {
                         inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_TRADE);
                         barterDisplayTables(win, playerTable, nullptr, -1);
                     } else {
@@ -6167,7 +6253,7 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
                     keyCode = -1;
                 } else if (keyCode >= 2400 && keyCode <= 2400 + gInventorySlotsCount) {
                     // merchant table (offer)
-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                    if (inventoryPressOpensMenu()) {
                         inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_TRADE);
                         barterDisplayTables(win, nullptr, bartererTable, -1);
                     } else {

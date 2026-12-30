@@ -337,7 +337,7 @@ namespace {
         blitBuffer2D(plate, dest);
 
         const Color bright = shade(COLOR_LIGHT_YELLOW, 120);
-        const Color dim = shade(COLOR_LIGHT_YELLOW, 72);
+        const Color dim = shade(COLOR_LIGHT_YELLOW, 92);
 
         {
             const ScopedFont font(kTitleFont);
@@ -368,7 +368,7 @@ namespace {
 
         char hint[160];
         describe(hint, sizeof(hint), describedRow, welcome);
-        drawHint(dest, hint, needsRestart() ? COLOR_AMBER : dim);
+        drawHint(dest, hint, needsRestart() ? COLOR_AMBER : shade(COLOR_LIGHT_YELLOW, 108));
     }
 
     void run(bool welcome)
@@ -391,6 +391,13 @@ namespace {
         paint(dest, plate, hovered, pressed, describedRow, welcome);
         windowShow(win);
 
+        // The cursor is in the middle of the screen when the game starts. Nobody
+        // is pointing at anything until it moves.
+        int startX;
+        int startY;
+        mouseGetPosition(&startX, &startY);
+        bool pointing = false;
+
         while (_game_user_wants_to_quit == GAME_QUIT_REQUEST_NONE) {
             const int keyCode = inputGetInput();
             if (keyCode == KEY_ESCAPE || keyCode == KEY_RETURN || keyCode == KEY_UPPERCASE_D || keyCode == KEY_LOWERCASE_D) {
@@ -401,8 +408,9 @@ namespace {
             int mouseY;
             mouseGetPosition(&mouseX, &mouseY);
 
-            const Target target = targetAt(mouseX - left, mouseY - top);
             const MouseButtonEvent event = mouseGetEvent();
+            pointing |= mouseX != startX || mouseY != startY || event != MouseButtonEvent::None;
+            const Target target = pointing ? targetAt(mouseX - left, mouseY - top) : Target {};
             const Target oldPressed = pressed;
             bool changed = false;
             bool done = false;

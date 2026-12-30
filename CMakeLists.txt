@@ -122,6 +122,8 @@ set(FALLOUT_ENGINE_SOURCES
     "src/game_config_migration.h"
     "src/game_dialog.cc"
     "src/game_dialog.h"
+    "src/game_import.cc"
+    "src/game_import.h"
     "src/game_memory.cc"
     "src/game_memory.h"
     "src/game_mouse.cc"
@@ -383,6 +385,8 @@ endif()
 
 if(IOS)
     target_sources(${EXECUTABLE_NAME} PUBLIC
+        "src/platform/ios/launcher.h"
+        "src/platform/ios/launcher.mm"
         "src/platform/ios/paths.h"
         "src/platform/ios/paths.mm"
         "src/platform/ios/quick_toolbar.h"
@@ -391,8 +395,15 @@ if(IOS)
         "src/platform/ios/pencil_bridge.mm"
     )
 
-    set_source_files_properties("src/platform/ios/pencil_bridge.mm" PROPERTIES
-        COMPILE_FLAGS "-fobjc-arc"
+    set_source_files_properties(
+        "src/platform/ios/launcher.mm"
+        "src/platform/ios/pencil_bridge.mm"
+        PROPERTIES COMPILE_FLAGS "-fobjc-arc"
+    )
+
+    target_link_libraries(${EXECUTABLE_NAME}
+        "-framework UIKit"
+        "-framework UniformTypeIdentifiers"
     )
 endif()
 
@@ -445,6 +456,7 @@ if(APPLE)
         set(RESOURCES
             "os/ios/AppIcon.xcassets"
             "os/ios/LaunchScreen.storyboard"
+            "LICENSE.md"
         )
 
         # The tool that makes ce.dat cannot run while building for iPad, so the

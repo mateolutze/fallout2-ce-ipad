@@ -470,6 +470,10 @@ bool settingsInit(bool isMapper, int argc, char** argv)
     // iPad Pro refreshes its screen 120 times a second. The cursor needs every
     // one of them to keep up with the tip of Pencil.
     settings.screen.max_fps = 0;
+
+    // There is no other way to find out what went wrong on somebody's iPad. The
+    // file is next to the game files, where the Files app can get it.
+    settings.debug.mode = "log";
 #endif
 
     initSettingsRegistry(isMapper);

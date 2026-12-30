@@ -27,6 +27,7 @@
 #include "scan_unimplemented.h"
 
 #if __APPLE__ && TARGET_OS_IOS
+#include "platform/ios/launcher.h"
 #include "platform/ios/paths.h"
 #endif
 
@@ -72,7 +73,7 @@ int main(int argc, char* argv[])
 #if __APPLE__ && TARGET_OS_IOS
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
-    chdir(iOSGetDocumentsPath());
+    launcherRun(iOSGetDocumentsPath());
 #endif
 
 #if __APPLE__ && TARGET_OS_OSX
@@ -121,6 +122,11 @@ int main(int argc, char* argv[])
 
 #if _WIN32
     CloseHandle(GNW95_mutex);
+#endif
+
+#if __APPLE__ && TARGET_OS_IOS
+    // Returning would leave the app running with nothing on the screen.
+    exit(rc);
 #endif
 
     return rc;
