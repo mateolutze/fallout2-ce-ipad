@@ -70,7 +70,7 @@ namespace {
         for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
             // Saves reading the archive, which can take time if it is in iCloud.
             const std::string name = gameImportToLower(it->path().filename().string());
-            if (startsWith(name, "fallout2") || startsWith(name, "patch")) {
+            if (startsWith(name, "fallout2") && endsWith(name, ".exe")) {
                 return false;
             }
         }

@@ -226,6 +226,8 @@ void testFallout1()
     put(computer / "CRITTER.DAT", std::string("\0\0\0\x01\0\0\0\x0A\0\0\0\0\0\0\0\0\x01.", 18));
     put(computer / "falloutw.exe", "program");
     CHECK(gameImportMakePlan(computer.string(), ipad.string()).problem == GameImportProblem::Fallout1);
+    put(computer / "patch000.dat", "patch");
+    CHECK(gameImportMakePlan(computer.string(), ipad.string()).problem == GameImportProblem::Fallout1);
 
     // Fallout 2 on its own, starting with a compressed file or with a picture.
     for (const std::string& start : { std::string("\x78\xDA 0123456789"), std::string("\0\0\0\4\0\x0A\0\0\0\1\0\0", 12), std::string("tiny") }) {
