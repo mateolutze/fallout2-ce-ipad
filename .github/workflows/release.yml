@@ -1,13 +1,11 @@
 name: Release
 
-# Publishes an iPad app that has been built already. That way people get the very
-# same file that somebody has tried on an iPad.
-#
-# Write docs/release-notes/TAG.md, then push the tag.
+# Adds the iPad app to a release as soon as that is published. The app has been
+# built already, so people get the very same file that was tried on an iPad.
 on:
-  push:
-    tags:
-      - 'v*'
+  release:
+    types:
+      - published
 
 permissions:
   contents: read
@@ -27,17 +25,17 @@ jobs:
 
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ github.event.release.tag_name }}
 
     steps:
       - name: Clone
         uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.release.tag_name }}
           fetch-depth: 50
 
       - name: Get the app
         run: |
-          test -s "docs/release-notes/$TAG.md"
           # Changes in these do not end up in the app.
           app=(. ':!*.md' ':!docs' ':!tests' ':!.github' ':!os/windows')
           for commit in $(git rev-list --first-parent HEAD); do
@@ -68,13 +66,5 @@ jobs:
             exit 1
           fi
 
-      - name: Publish
-        run: |
-          number=${TAG##*-beta.}
-          if [ "$number" != "$TAG" ]; then
-            title="Fallout Pencil Beta $number"; kind=(--prerelease)
-          else
-            title="Fallout Pencil ${TAG#v}"; kind=()
-          fi
-          gh release create "$TAG" app/FalloutPencil.ipa --verify-tag "${kind[@]}" \
-            --title "$title" --notes-file "docs/release-notes/$TAG.md"
+      - name: Add it to the release
+        run: gh release upload "$TAG" app/FalloutPencil.ipa --clobber
