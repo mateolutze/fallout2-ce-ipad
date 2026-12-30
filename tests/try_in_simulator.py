@@ -210,6 +210,7 @@ def try_ipad(simulator, app, games):
     # The timer has been running for a while, the pictures are taken in between.
     if ready:
         time.sleep(3)
+    check("does not want the pointer to be locked" in read_log(), "the pointer stays free, so Pencil can hover")
     welcome = simulator.shoot("welcome")
     check(not is_plain(welcome), "the game shows something")
     for name in ("menu", "character", "world", "inventory"):

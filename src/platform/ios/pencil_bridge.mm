@@ -2,6 +2,7 @@
 
 #import <UIKit/UIGestureRecognizerSubclass.h>
 #import <UIKit/UIKit.h>
+#import <objc/runtime.h>
 
 #include <SDL.h>
 #include <SDL_syswm.h>
@@ -23,6 +24,46 @@ using namespace fallout;
             debugPrint(__VA_ARGS__); \
         }                            \
     } while (false)
+
+// The game always runs in full screen, so SDL asks the system to lock the
+// pointer of a mouse. To the system a hovering Pencil is a pointer too, and
+// nobody hears of a pointer that is locked. A mouse does not need the lock: its
+// movements reach SDL either way, and the pointer is hidden above the game.
+static BOOL gPointerStaysFree = NO;
+static BOOL (*gPrefersPointerLocked)(id, SEL) = nullptr;
+
+static BOOL prefersPointerLocked(id controller, SEL selector)
+{
+    return !gPointerStaysFree && gPrefersPointerLocked != nullptr && gPrefersPointerLocked(controller, selector);
+}
+
+static void keepPointerFree(UIView* view, BOOL stayFree)
+{
+    gPointerStaysFree = stayFree;
+
+    // The view belongs to the controller of the window.
+    if (![view.nextResponder isKindOfClass:[UIViewController class]]) {
+        return;
+    }
+    UIViewController* controller = static_cast<UIViewController*>(view.nextResponder);
+
+    if (gPrefersPointerLocked == nullptr) {
+        const SEL selector = @selector(prefersPointerLocked);
+        Method method = class_getInstanceMethod([controller class], selector);
+        gPrefersPointerLocked = reinterpret_cast<BOOL (*)(id, SEL)>(method_getImplementation(method));
+
+        // Adds the method if it is only inherited, so that no other controller
+        // is affected.
+        class_replaceMethod([controller class], selector, reinterpret_cast<IMP>(prefersPointerLocked), method_getTypeEncoding(method));
+    }
+
+    [controller setNeedsUpdateOfPrefersPointerLocked];
+}
+
+@interface FalloutPencilBridge : NSObject <UIPencilInteractionDelegate>
++ (FalloutPencilBridge*)shared;
+- (void)noteTouch;
+@end
 
 // Reports the tip of Pencil. It claims the touch right away, so SDL never gets
 // to see it and does not mistake it for a finger.
@@ -53,6 +94,8 @@ using namespace fallout;
         }
         return;
     }
+
+    [[FalloutPencilBridge shared] noteTouch];
 
     _tip = touches.anyObject;
     [self report:PencilTipPhase::Began];
@@ -109,9 +152,6 @@ using namespace fallout;
 
 @end
 
-@interface FalloutPencilBridge : NSObject <UIPencilInteractionDelegate>
-@end
-
 @implementation FalloutPencilBridge {
     __weak UIView* _view;
     CGSize _viewSize;
@@ -124,6 +164,7 @@ using namespace fallout;
 
     CGPoint _lastPoint;
     BOOL _squeezing;
+    BOOL _hasHovered;
 }
 
 + (FalloutPencilBridge*)shared
@@ -163,12 +204,15 @@ using namespace fallout;
 
     _view = view;
     _viewSize = CGSizeZero;
+
+    keepPointerFree(view, YES);
 }
 
 - (void)detach
 {
     UIView* view = _view;
     if (view != nil) {
+        keepPointerFree(view, NO);
         [view removeGestureRecognizer:_tipRecognizer];
         [view removeGestureRecognizer:_hoverRecognizer];
         [view removeInteraction:_interaction];
@@ -199,10 +243,33 @@ using namespace fallout;
     const IpadScreen screen = pencilBridgeGetScreen();
     debugPrint("Pencil: ready. The screen has %d x %d pixels, the window %.1f x %.1f points, the game %d x %d pixels.\n",
         screen.width, screen.height, _viewSize.width, _viewSize.height, screenGetWidth(), screenGetHeight());
+    [self notePointer];
+}
+
+- (void)notePointer
+{
+    UIWindow* window = _view.window;
+    debugPrint("Pencil: the game %s the pointer to be locked, it %s.\n",
+        window.rootViewController.prefersPointerLocked ? "wants" : "does not want",
+        window.windowScene.pointerLockState.locked ? "is" : "is not");
+}
+
+// Pencil always hovers before it touches the screen, unless hovering is turned
+// off or not available.
+- (void)noteTouch
+{
+    static BOOL noted = NO;
+    if (!noted && !_hasHovered) {
+        noted = YES;
+        debugPrint("Pencil: touched the screen without hovering first.\n");
+        [self notePointer];
+    }
 }
 
 - (void)hover:(UIHoverGestureRecognizer*)recognizer
 {
+    _hasHovered = YES;
+
     switch (recognizer.state) {
     case UIGestureRecognizerStateBegan:
     case UIGestureRecognizerStateChanged: {
