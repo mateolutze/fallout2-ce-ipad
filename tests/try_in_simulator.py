@@ -27,14 +27,32 @@ from PIL import Image
 
 APP = "io.github.mateolutze.fallout2-ce-ipad"
 
+# How long the game gets to react to a key, in seconds. Simulators can be slow.
+KEY_INTERVAL = 25
+
 failures = 0
+results = []
+start_time = time.monotonic()
+
+
+def say(text):
+    seconds = time.monotonic() - start_time
+    print("%3d:%02d  %s" % (seconds // 60, seconds % 60, text), flush=True)
 
 
 def check(condition, what):
     global failures
     failures += not condition
-    print("%s  %s" % ("ok    " if condition else "FAILED", what), flush=True)
+    say("%s  %s" % ("ok    " if condition else "FAILED", what))
+    results.append(("ok: " if condition else "FAILED: ") + what)
     return condition
+
+
+def annotate():
+    """Leaves the results where GitHub shows them without going through the log."""
+    if os.environ.get("GITHUB_ACTIONS"):
+        text = "\n".join(results)[:3500].replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+        print("::%s title=Simulator::%s" % ("error" if failures else "notice", text), flush=True)
 
 
 def run(*command, timeout=120, env=None):
@@ -83,13 +101,10 @@ class Simulator:
         self.name, self.udid = find_ipad(self.size)
         if not check(self.udid is not None, "there is a simulator of an iPad Pro with %d inches" % self.size):
             return False
-        print("%s (%s)" % (self.name, self.udid), flush=True)
+        say("%s (%s)" % (self.name, self.udid))
         run("xcrun", "simctl", "boot", self.udid)
-        code, output = run("xcrun", "simctl", "bootstatus", self.udid, "-b", timeout=900)
-        # The window of the simulator is what gets the keys.
-        run("open", "-a", "Simulator", "--args", "-CurrentDeviceUDID", self.udid)
-        time.sleep(10)
-        return check(code == 0, "the simulator starts" + ("" if code == 0 else ": " + output[-300:]))
+        code, output = run("xcrun", "simctl", "bootstatus", self.udid, "-b", timeout=600)
+        return check(code == 0, "the simulator starts: " + (self.name if code == 0 else output[-300:]))
 
     def install(self, app):
         code, output = run("xcrun", "simctl", "install", self.udid, app, timeout=300)
@@ -121,13 +136,6 @@ class Simulator:
             self.output.close()
             self.process = None
 
-    def press(self, key):
-        """Presses a key: a letter, or a number for one that has none."""
-        action = "key code %d" % key if isinstance(key, int) else 'keystroke "%s"' % key
-        code, output = run("osascript", "-e", 'tell application "Simulator" to activate', "-e", "delay 0.5", "-e", 'tell application "System Events" to ' + action)
-        if code != 0:
-            print("could not press %s: %s" % (key, output[-300:]), flush=True)
-
     def shoot(self, name):
         path = os.path.join(self.pictures, "%d-%s.png" % (self.size, name))
         code, output = run("xcrun", "simctl", "io", self.udid, "screenshot", path)
@@ -139,7 +147,7 @@ class Simulator:
             # Taken as if the iPad was held upright.
             image = image.rotate(90, expand=True)
             image.save(path)
-        print("       %d x %d pixels, %d colors" % (*image.size, len(image.quantize(256).getcolors())), flush=True)
+        say("        %d x %d pixels, %d colors" % (*image.size, len(image.quantize(256).getcolors())))
         if self.print_pictures:
             small = image.resize((image.width * 900 // image.width, image.height * 900 // image.width), Image.LANCZOS)
             data = io.BytesIO()
@@ -161,7 +169,7 @@ def try_ipad(simulator, app, game):
 
     # Without a game.
     simulator.launch()
-    time.sleep(12)
+    time.sleep(15)
     check(not is_plain(simulator.shoot("start")), "the start screen shows something")
     check(simulator.is_running(), "the app waits for a game")
 
@@ -180,33 +188,36 @@ def try_ipad(simulator, app, game):
             last[:] = [now, time.monotonic()]
         return now > 0 and time.monotonic() - last[1] > 8
 
-    wait_for(finished, 300)
-    print("       %d files, %s" % (count(), sorted(os.listdir(documents))), flush=True)
-    check(os.path.exists(os.path.join(documents, "fallout1in2", "mods", "fo1_base", "color.pal")), "the first Fallout is copied")
+    wait_for(finished, 240)
+    say("        %d files, %s" % (count(), sorted(os.listdir(documents))))
+    folder = os.path.join(documents, "fallout1in2")
+    check(os.path.exists(os.path.join(folder, "mods", "fo1_base", "color.pal")), "the first Fallout is copied")
     check(os.path.exists(os.path.join(documents, "master.dat")), "Fallout 2 is copied")
     simulator.shoot("copied")
     check(simulator.is_running(), "the app is still there")
 
-    # Playing.
-    simulator.launch(FALLOUT_PLAY="1")
-    time.sleep(25)
-    check(not is_plain(simulator.shoot("welcome")), "the game shows something")
-    check(simulator.is_running(), "the game runs")
-    simulator.press(36)  # Return, for DONE
-    time.sleep(3)
-    simulator.shoot("menu")
-    simulator.press("n")  # New game
-    time.sleep(5)
-    simulator.shoot("character")
-    simulator.press("t")  # Take
-    time.sleep(12)
-    simulator.shoot("world")
-    simulator.press("i")  # Inventory
-    time.sleep(3)
-    simulator.shoot("inventory")
+    # Playing: DONE, new game, TAKE, inventory.
+    simulator.launch(FALLOUT_PLAY="1", FALLOUT_KEYS="Return,n,t,i", FALLOUT_KEY_INTERVAL=str(KEY_INTERVAL))
+    log = os.path.join(folder, "debug.log")
+
+    def read_log():
+        if not os.path.exists(log):
+            return ""
+        with open(log, "rb") as file:
+            return file.read().decode("latin-1")
+
+    ready = wait_for(lambda: "Pencil: ready" in read_log() or not simulator.is_running(), 120)
+    check("Pencil: ready" in read_log(), "the game starts and listens to Pencil")
+    # The timer has been running for a while, the pictures are taken in between.
+    if ready:
+        time.sleep(3)
+    welcome = simulator.shoot("welcome")
+    check(not is_plain(welcome), "the game shows something")
+    for name in ("menu", "character", "world", "inventory"):
+        time.sleep(KEY_INTERVAL - 2)
+        simulator.shoot(name)
     check(simulator.is_running(), "the game still runs")
 
-    folder = os.path.join(documents, "fallout1in2")
     for name in ("debug.log", "fallout2.cfg"):
         path = os.path.join(folder, name)
         if os.path.exists(path):
@@ -225,6 +236,7 @@ def main():
     parser.add_argument("game", help="a Fallout 2 folder")
     parser.add_argument("pictures", help="where to put the pictures")
     parser.add_argument("--print", action="store_true", dest="print_pictures")
+    parser.add_argument("--minutes", type=int, default=60, help="do not start with another iPad after this")
     arguments = parser.parse_args()
 
     os.makedirs(arguments.pictures, exist_ok=True)
@@ -232,6 +244,9 @@ def main():
     old_reports = set(glob.glob(reports))
 
     for size in (11, 13):
+        if time.monotonic() - start_time > arguments.minutes * 60:
+            say("No time left for %d inches." % size)
+            break
         print("\n=== %d inches" % size, flush=True)
         simulator = Simulator(size, arguments.pictures, arguments.print_pictures)
         try:
@@ -251,6 +266,7 @@ def main():
             text = file.read()
         check(False, "the app crashed: %s\n%s" % (os.path.basename(path), text[:6000]))
 
+    annotate()
     print("\n%d failures" % failures)
     sys.exit(failures != 0)
 

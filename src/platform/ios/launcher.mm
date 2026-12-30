@@ -8,6 +8,8 @@
 #include <string>
 #include <unistd.h>
 
+#include <SDL.h>
+
 #include "../../game_import.h"
 
 using namespace fallout;
@@ -18,6 +20,9 @@ using namespace fallout;
 
 // The folder of the game that the player wants to play, once there is one.
 @property (nonatomic, readonly) NSString* chosenFolder;
+
+// Presses one of these keys whenever the timer fires. For automated tests.
+- (void)pressKeys:(NSString*)keys interval:(NSTimeInterval)interval;
 
 @end
 
@@ -350,6 +355,33 @@ using namespace fallout;
     return nil;
 }
 
+// MARK: - Testing
+
+- (void)pressKeys:(NSString*)keys interval:(NSTimeInterval)interval
+{
+    NSMutableArray<NSString*>* names = [[keys componentsSeparatedByString:@","] mutableCopy];
+    [NSTimer scheduledTimerWithTimeInterval:interval
+                                    repeats:YES
+                                      block:^(NSTimer* timer) {
+                                          if (names.count == 0) {
+                                              [timer invalidate];
+                                              return;
+                                          }
+
+                                          SDL_Event event;
+                                          SDL_zero(event);
+                                          event.key.keysym.sym = SDL_GetKeyFromName(names.firstObject.UTF8String);
+                                          event.key.keysym.scancode = SDL_GetScancodeFromKey(event.key.keysym.sym);
+                                          event.type = SDL_KEYDOWN;
+                                          event.key.state = SDL_PRESSED;
+                                          SDL_PushEvent(&event);
+                                          event.type = SDL_KEYUP;
+                                          event.key.state = SDL_RELEASED;
+                                          SDL_PushEvent(&event);
+                                          [names removeObjectAtIndex:0];
+                                      }];
+}
+
 @end
 
 namespace fallout {
@@ -382,6 +414,10 @@ void launcherRun(const char* documentsPath)
 
         // The settings of Fallout Et Tu leave it to this if there is a debug.log.
         setenv("DEBUGACTIVE", "log", 0);
+
+        if (NSString* keys = environment[@"FALLOUT_KEYS"]) {
+            [launcher pressKeys:keys interval:environment[@"FALLOUT_KEY_INTERVAL"].doubleValue ?: 15.0];
+        }
 
         window.hidden = YES;
         window.rootViewController = nil;

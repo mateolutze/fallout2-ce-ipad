@@ -46,7 +46,7 @@ jobs:
 
     needs: [ce-dat]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 150
+    timeout-minutes: 90
 
     permissions:
       contents: read
@@ -90,9 +90,12 @@ jobs:
           path: out/ce-dat
 
       # Checking what the compiler can do takes a quarter of an hour.
-      - name: Cache
+      - name: Restore cache
         if: steps.look.outputs.needed
-        uses: actions/cache@v5
+        id: cache
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/cache/restore@v5
         with:
           path: out/build/ios
           key: ipad-${{ matrix.runner }}-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json', 'third_party/**') }}
@@ -106,6 +109,16 @@ jobs:
             -D FALLOUT_CE_DAT="$PWD/out/ce-dat/ce.dat" \
             -D CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
             -D CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED=NO
+
+      # Right away, while there is little to save.
+      - name: Save cache
+        if: steps.look.outputs.needed && steps.cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/cache/save@v5
+        with:
+          path: out/build/ios
+          key: ipad-${{ matrix.runner }}-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json', 'third_party/**') }}
 
       - name: Build
         if: steps.look.outputs.needed
@@ -161,6 +174,7 @@ jobs:
         continue-on-error: true
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           repository: rotators/Fo1in2
           ref: 78023453f26d78a248cf91a3ae00a9e151743e09
           path: out/et-tu
@@ -172,18 +186,29 @@ jobs:
       - name: Try it in the simulator
         if: steps.mod.outcome == 'success'
         continue-on-error: true
-        timeout-minutes: 60
+        timeout-minutes: 35
         run: |
           python3 -m venv out/venv
           out/venv/bin/pip install --quiet pillow
           out/venv/bin/python tests/stand_in_game.py out/et-tu "out/Fallout 2"
           app=out/build/ios/RelWithDebInfo-iphonesimulator/fallout2-ce.app
           codesign --force --sign - "$app"
-          out/venv/bin/python tests/try_in_simulator.py "$app" "out/Fallout 2" out/pictures --print
+          out/venv/bin/python tests/try_in_simulator.py "$app" "out/Fallout 2" out/pictures --print --minutes 12
+
+      # They keep the machine so busy that nothing else gets done.
+      - name: Stop the simulators
+        if: always() && steps.mod.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          pkill -9 -f fallout2-ce.app || true
+          pkill -9 -x Simulator || true
+          pkill -9 -f CoreSimulator || true
 
       - name: Upload pictures
         if: always() && steps.mod.outcome == 'success'
         continue-on-error: true
+        timeout-minutes: 5
         uses: actions/upload-artifact@v7
         with:
           name: Simulator-${{ matrix.runner }}
