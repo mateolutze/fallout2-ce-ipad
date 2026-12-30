@@ -2,10 +2,17 @@ name: Release
 
 # Adds the iPad app to a release as soon as that is published. The app has been
 # built already, so people get the very same file that was tried on an iPad.
+#
+# When this file changes, it tries everything but the last step.
 on:
   release:
     types:
       - published
+  push:
+    branches:
+      - pencil-controls
+    paths:
+      - '.github/workflows/release.yml'
 
 permissions:
   contents: read
@@ -31,7 +38,7 @@ jobs:
       - name: Clone
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.event.release.tag_name || github.sha }}
           fetch-depth: 50
 
       - name: Get the app
@@ -67,4 +74,5 @@ jobs:
           fi
 
       - name: Add it to the release
+        if: github.event_name == 'release'
         run: gh release upload "$TAG" app/FalloutPencil.ipa --clobber
