@@ -38,6 +38,7 @@
 #include "mouse.h"
 #include "object.h"
 #include "party_member.h"
+#include "pencil.h"
 #include "perk.h"
 #include "platform_compat.h"
 #include "proto.h"
@@ -4641,7 +4642,8 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
 
     if (gameMouseRenderActionMenuItems(x, y, actionMenuItems, actionMenuItemsLength,
             windowWidth + inventoryWindowX,
-            windowHeight + inventoryWindowY)
+            windowHeight + inventoryWindowY,
+            inventoryWindowX)
         == -1) {
         inventorySetCursor(INVENTORY_WINDOW_CURSOR_ARROW);
         return;
@@ -4671,6 +4673,7 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
         nullptr, BUTTON_FLAG_TRANSPARENT);
     windowRefreshRect(gInventoryWindow, &rect);
 
+    const int menuY = y;
     int menuItemIndex = 0;
     int previousMouseY = y;
     while ((mouseGetEvent() & MouseButtonEvent::LeftButtonUp) == MouseButtonEvent::None) {
@@ -4683,7 +4686,17 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
         int x;
         int y;
         mouseGetPosition(&x, &y);
-        if (y - previousMouseY > 10 || previousMouseY - y > 10) {
+        if (pencilIsNear()) {
+            // Pencil points straight at what it wants, see `_gmouse_handle_event`.
+            const int nextMenuItemIndex = y != previousMouseY ? gameMouseGetActionMenuItemAt(menuY, y) : menuItemIndex;
+            if (nextMenuItemIndex != menuItemIndex) {
+                menuItemIndex = nextMenuItemIndex;
+                gameMouseHighlightActionMenuItemAtIndex(menuItemIndex);
+                windowRefreshRect(gInventoryWindow, &rect);
+                pencilPlayHaptic(SDL_GetTicks());
+            }
+            previousMouseY = y;
+        } else if (y - previousMouseY > 10 || previousMouseY - y > 10) {
             if (y >= previousMouseY || menuItemIndex <= 0) {
                 if (previousMouseY < y && menuItemIndex < actionMenuItemsLength - 1) {
                     menuItemIndex++;

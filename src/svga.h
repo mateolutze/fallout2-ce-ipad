@@ -4,6 +4,7 @@
 #include <SDL.h>
 
 #include "geometry.h"
+#include "ipad_screen.h"
 
 namespace fallout {
 
@@ -56,6 +57,10 @@ bool screenWindowToLogical(float windowX, float windowY, float* logicalX, float*
 
 // How many game pixels there are in one point of the window.
 float screenGetPixelsPerPoint();
+
+// The resolution that `IpadSettings` ask for, which takes effect on the next
+// start. Invalid if it is up to `ScreenSettings`.
+IpadScreen screenGetIpadResolution();
 void handleWindowSizeChanged();
 void handleWindowDisplayChanged();
 void handleRenderTargetsReset();

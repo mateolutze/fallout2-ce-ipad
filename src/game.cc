@@ -1375,6 +1375,19 @@ static void TryLoadBaseCEMod()
     }
 #endif
 
+#if __APPLE__ && TARGET_OS_IOS
+    // The app comes with one, so there is no need to copy it to the iPad.
+    char* bundlePath = SDL_GetBasePath();
+    if (bundlePath != nullptr) {
+        char absolutePath[COMPAT_MAX_PATH];
+        snprintf(absolutePath, sizeof(absolutePath), "%sce.dat", bundlePath);
+        SDL_free(bundlePath);
+        if (tryLoadBaseCEModAtPath(absolutePath, &found, &openFailed)) {
+            return;
+        }
+    }
+#endif
+
     if (openFailed) {
         debugPrint("Error opening base mod file/folder!\n");
     } else {

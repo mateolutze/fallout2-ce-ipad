@@ -20,6 +20,7 @@
 #include "mouse.h"
 #include "object.h"
 #include "palette.h"
+#include "pencil_options.h"
 #include "platform_compat.h"
 #include "preferences.h"
 #include "scheduler.h"
@@ -55,6 +56,8 @@ namespace fallout {
 #define MAIN_MENU_VERSION_Y 440
 #define MAIN_MENU_BUILD_HASH_Y 450
 #define MAIN_MENU_BUILD_DATE_Y 460
+#define MAIN_MENU_PENCIL_BUTTON_MARGIN 12
+#define MAIN_MENU_PENCIL_EVENT 1112
 constexpr int mainMenuOverlayWindowWidth = 640;
 constexpr int mainMenuOverlayWindowHeight = 480;
 constexpr int mainMenuOverlayDimTargetIntensity = 0x8000;
@@ -123,6 +126,8 @@ static const MainMenuButtonSpec mainMenuButtonSpecs[MAIN_MENU_BUTTON_COUNT] = {
 
 // 0x614840 buttons
 static int gMainMenuButtons[MAIN_MENU_BUTTON_COUNT];
+
+static int mainMenuPencilButton = -1;
 
 // 0x614858 main_menu_is_hidden
 static bool gMainMenuWindowHidden;
@@ -488,6 +493,14 @@ static bool mainMenuCreateButtons(const MainMenuLayout& layout, const MainMenuOf
         buttonSetMask(gMainMenuButtons[index], buttonNormalData);
     }
 
+    if (pencilOptionsAreAvailable()) {
+        mainMenuPencilButton = pencilOptionsCreateButton(gMainMenuWindow,
+            layout.screenWidth - kPencilOptionsButtonWidth - MAIN_MENU_PENCIL_BUTTON_MARGIN,
+            MAIN_MENU_PENCIL_BUTTON_MARGIN,
+            1111,
+            MAIN_MENU_PENCIL_EVENT);
+    }
+
     return true;
 }
 
@@ -604,6 +617,11 @@ void mainMenuWindowFree()
             buttonDestroy(gMainMenuButtons[index]);
             gMainMenuButtons[index] = -1;
         }
+    }
+
+    if (mainMenuPencilButton != -1) {
+        buttonDestroy(mainMenuPencilButton);
+        mainMenuPencilButton = -1;
     }
 
     mainMenuScaledButtonData.clear();
@@ -806,6 +824,8 @@ MainMenuOption mainMenuWindowHandleEvents()
         mouseShowCursor();
     }
 
+    pencilOptionsWelcome();
+
     unsigned int tick = getTicks();
 
     MainMenuOption rc = MainMenuOption::Invalid;
@@ -843,6 +863,12 @@ MainMenuOption mainMenuWindowHandleEvents()
                 brightnessDecrease();
             } else if (keyCode == KEY_UPPERCASE_D || keyCode == KEY_LOWERCASE_D) {
                 rc = MainMenuOption::ScreenSaver;
+                continue;
+            } else if (keyCode == MAIN_MENU_PENCIL_EVENT) {
+                // NOTE: Uninline.
+                main_menu_play_sound("nmselec1");
+                pencilOptionsOpen();
+                tick = getTicks();
                 continue;
             } else if (keyCode == 1111) {
                 if ((mouseGetEvent() & MouseButtonEvent::LeftButtonRepeat) == MouseButtonEvent::None) {
@@ -913,6 +939,14 @@ static void mainMenuSetButtonsEnabled(bool enabled)
             buttonEnable(gMainMenuButtons[index]);
         } else {
             buttonDisable(gMainMenuButtons[index]);
+        }
+    }
+
+    if (mainMenuPencilButton != -1) {
+        if (enabled) {
+            buttonEnable(mainMenuPencilButton);
+        } else {
+            buttonDisable(mainMenuPencilButton);
         }
     }
 }

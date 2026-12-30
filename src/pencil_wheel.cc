@@ -22,6 +22,7 @@
 #include "object.h"
 #include "pencil.h"
 #include "scheduler.h"
+#include "settings.h"
 #include "svga.h"
 #include "text_font.h"
 #include "window_manager.h"
@@ -113,19 +114,28 @@ namespace {
         const GameMouseMode mode = gameMouseGetMode();
         const bool barEnabled = interfaceBarEnabled();
 
-        // Clockwise from the top.
-        return {
+        // Clockwise from the top. The right hand covers what is to the right and
+        // below, so that is where the things go that are needed the least, or
+        // that Pencil has another way to do.
+        WheelItems items = {
             makeItem(WheelAction::Move, "MOVE", "Walk or run", true, mode == GAME_MOUSE_MODE_MOVE),
             makeAttackItem(barEnabled, mode == GAME_MOUSE_MODE_CROSSHAIR || mode == GAME_MOUSE_MODE_USE_CROSSHAIR),
             makeItem(WheelAction::AttackMode, "MODE", "Change attack mode", barEnabled),
             makeItem(WheelAction::SwapHands, "SWAP", "Switch to other hand", barEnabled),
+            makeItem(WheelAction::Skills, "SKILLS", "Use a skill", barEnabled),
+            makeItem(WheelAction::Inventory, "ITEMS", "Open inventory", barEnabled),
             isInCombat()
                 ? makeItem(WheelAction::EndTurn, "END", "End turn")
                 : makeItem(WheelAction::PipBoy, "PIP", "Open Pip-Boy", barEnabled),
-            makeItem(WheelAction::Inventory, "ITEMS", "Open inventory", barEnabled),
-            makeItem(WheelAction::Skills, "SKILLS", "Use a skill", barEnabled),
             makeItem(WheelAction::Use, "USE", "Use, talk, take, look", true, mode == GAME_MOUSE_MODE_ARROW),
         };
+
+        if (settings.pencil.left_handed) {
+            // The first one stays at the top, the rest trades sides.
+            std::reverse(items.begin() + 1, items.end());
+        }
+
+        return items;
     }
 
     void performAction(WheelAction action)

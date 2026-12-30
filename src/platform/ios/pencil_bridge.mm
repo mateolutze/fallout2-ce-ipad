@@ -285,4 +285,12 @@ void pencilBridgeUpdate()
     }
 }
 
+IpadScreen pencilBridgeGetScreen()
+{
+    @autoreleasepool {
+        const CGSize size = UIScreen.mainScreen.nativeBounds.size;
+        return { static_cast<int>(size.width), static_cast<int>(size.height) };
+    }
+}
+
 } // namespace fallout

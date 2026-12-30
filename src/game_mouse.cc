@@ -148,6 +148,8 @@ static int _gmouse_3d_menu_frame_hot_x = 0;
 // 0x518CA4 gmouse_3d_menu_frame_hot_y
 static int _gmouse_3d_menu_frame_hot_y = 0;
 
+static int gameMouseActionMenuItemHeight = 0;
+
 // 0x518CA8 gmouse_3d_menu_frame_data
 static unsigned char* gGameMouseActionMenuFrmData = nullptr;
 
@@ -194,6 +196,9 @@ static int gGameMouseActionHitFrmDataSize = 0;
 
 // 0x518CE0 gmouse_3d_to_hit_frame_data
 static unsigned char* gGameMouseActionHitFrmData = nullptr;
+
+// Where the art itself puts the crosshair with a hit chance.
+static short gameMouseActionHitFrmOffsetX = 0;
 
 // blank.frm
 // 0x518CE4 gmouse_3d_hex_base_frame
@@ -368,6 +373,24 @@ static void gameMouseDrawHexLabel(unsigned char* buffer, int width, int height, 
 static void gameMouseHideLandingMarker();
 
 static void customMouseModeFrmsInit();
+
+// Moves the cursor after its picture has changed, and adds the affected area to
+// `rect`. Pictures with something to the left of the cursor have a different
+// offset, so they would be out of place until the next update.
+static void gameMouseRealign(int x, int y, Rect* rect)
+{
+    Rect moved;
+    if (_gmouse_3d_move_to(x, y, gElevation, &moved) == 0) {
+        rectUnion(rect, &moved, rect);
+    }
+}
+
+// The hand that holds Pencil covers everything on its side of the tip, and the
+// game likes to put things to the right of the cursor.
+static bool gameMouseShowsOnLeft()
+{
+    return pencilIsNear() && !settings.pencil.left_handed;
+}
 
 static bool gameMouseIsLootableCorpse(Object* critter)
 {
@@ -915,6 +938,7 @@ void gameMouseRefresh()
                             Rect tmp;
                             // NOTE: Uninline.
                             if (gameMouse3dSetFlatFrmId(InterfaceFrameId::ActionPick, &tmp) == 0) {
+                                gameMouseRealign(mouseX, mouseY, &tmp);
                                 tileWindowRefreshRect(&tmp, gElevation);
                             }
                         }
@@ -981,6 +1005,7 @@ void gameMouseRefresh()
                         Rect tmp;
                         // NOTE: Uninline.
                         if (gameMouse3dSetFlatFrmId(InterfaceFrameId::ActionToHit, &tmp) == 0) {
+                            gameMouseRealign(mouseX, mouseY, &tmp);
                             tileWindowRefreshRect(&tmp, gElevation);
                         }
                     }
@@ -1000,6 +1025,7 @@ void gameMouseRefresh()
                     gameMouseHideLandingMarker();
                     Rect tmp;
                     if (gameMouseUpdateHexCursorFid(&tmp) == 0) {
+                        gameMouseRealign(mouseX, mouseY, &tmp);
                         tileWindowRefreshRect(&tmp, gElevation);
                     }
                 }
@@ -1087,6 +1113,7 @@ void gameMouseRefresh()
     Rect r2;
     Rect r26;
     if (gameMouseUpdateHexCursorFid(&r2) == 0) {
+        gameMouseRealign(mouseX, mouseY, &r2);
         v34 |= 1;
     }
 
@@ -1412,7 +1439,19 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
                         int updatedMouseY;
                         mouseGetPosition(&updatedMouseX, &updatedMouseY);
 
-                        if (abs(updatedMouseY - newMouseY) > 10) {
+                        if (pencilIsNear()) {
+                            // Pencil points straight at what it wants, while a
+                            // mouse goes through the menu one step at a time.
+                            const int nextActionIndex = updatedMouseY != newMouseY
+                                ? gameMouseGetActionMenuItemAt(mouseY, updatedMouseY)
+                                : actionIndex;
+                            if (nextActionIndex != actionIndex && gameMouseHighlightActionMenuItemAtIndex(nextActionIndex) == 0) {
+                                tileWindowRefreshRect(&cursorRect, gElevation);
+                                actionIndex = nextActionIndex;
+                                pencilPlayHaptic(SDL_GetTicks());
+                            }
+                            newMouseY = updatedMouseY;
+                        } else if (abs(updatedMouseY - newMouseY) > 10) {
                             int nextActionIndex;
                             if (newMouseY >= updatedMouseY) {
                                 nextActionIndex = actionIndex - 1;
@@ -1441,6 +1480,7 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
                     _mouse_set_position(mouseX, mouseY);
 
                     if (gameMouseUpdateHexCursorFid(&cursorRect) == 0) {
+                        gameMouseRealign(mouseX, mouseY, &cursorRect);
                         tileWindowRefreshRect(&cursorRect, gElevation);
                     }
 
@@ -2001,7 +2041,8 @@ int gameMouseRenderPrimaryAction(int x, int y, GameMouseActionMenuItem menuItem,
     }
     shiftY = std::clamp(shiftY, 0, maxShiftY);
 
-    if (maxX < width) {
+    const bool mirrored = maxX >= width || (gameMouseShowsOnLeft() && x - gGameMouseActionPickFrmWidth >= 0);
+    if (!mirrored) {
         menuItemFrmDest += arrowFrmWidth;
         if (maxY >= height) {
             _gmouse_3d_pick_frame_hot_y = shiftY;
@@ -2009,7 +2050,8 @@ int gameMouseRenderPrimaryAction(int x, int y, GameMouseActionMenuItem menuItem,
             arrowFrmDest += gGameMouseActionPickFrmWidth * shiftY;
         }
     } else {
-        // mirrored cursor for far-right side of screen
+        // mirrored cursor for far-right side of screen, or to stay clear of the
+        // hand that holds Pencil
         artUnlock(arrowFrmHandle);
 
         arrowFrm = artLock(InterfaceFrameId::ActionArrowMirrored, &arrowFrmHandle);
@@ -2058,7 +2100,7 @@ int _gmouse_3d_pick_frame_hot(int* x, int* y)
 }
 
 // 0x44D214 gmouse_3d_build_menu_frame
-int gameMouseRenderActionMenuItems(int x, int y, const GameMouseActionMenuItem* menuItems, int menuItemsLength, int width, int height)
+int gameMouseRenderActionMenuItems(int x, int y, const GameMouseActionMenuItem* menuItems, int menuItemsLength, int width, int height, int left)
 {
     _gmouse_3d_menu_actions_start = nullptr;
     gGameMouseActionMenuHighlightedItemIndex = 0;
@@ -2149,7 +2191,9 @@ int gameMouseRenderActionMenuItems(int x, int y, const GameMouseActionMenuItem* 
     unsigned char* arrowFrmDest = gGameMouseActionMenuFrmData;
     unsigned char* menuItemFrmDest = arrowFrmDest;
 
-    if (x + arrowWidth + menuItemWidth - 1 < width) {
+    const bool mirrored = x + arrowWidth + menuItemWidth - 1 >= width
+        || (gameMouseShowsOnLeft() && x - gGameMouseActionMenuFrmWidth >= left);
+    if (!mirrored) {
         menuItemFrmDest = arrowFrmDest + arrowWidth;
         if (height <= maxY) {
             _gmouse_3d_menu_frame_hot_y += shiftY;
@@ -2213,6 +2257,7 @@ int gameMouseRenderActionMenuItems(int x, int y, const GameMouseActionMenuItem* 
 
     memcpy(gGameMouseActionMenuItems, menuItems, sizeof(*gGameMouseActionMenuItems) * menuItemsLength);
     gGameMouseActionMenuItemsLength = menuItemsLength;
+    gameMouseActionMenuItemHeight = menuItemHeight;
     _gmouse_3d_menu_actions_start = menuItemFrmDest;
 
     Sound* sound = soundEffectLoad("iaccuxx1", nullptr);
@@ -2221,6 +2266,16 @@ int gameMouseRenderActionMenuItems(int x, int y, const GameMouseActionMenuItem* 
     }
 
     return 0;
+}
+
+int gameMouseGetActionMenuItemAt(int menuY, int y)
+{
+    if (gameMouseActionMenuItemHeight <= 0 || gGameMouseActionMenuItemsLength == 0) {
+        return 0;
+    }
+
+    const int top = menuY - _gmouse_3d_menu_frame_hot_y;
+    return std::clamp((y - top) / gameMouseActionMenuItemHeight, 0, gGameMouseActionMenuItemsLength - 1);
 }
 
 // 0x44D630 gmouse_3d_highlight_menu_frame
@@ -2319,24 +2374,33 @@ int gameMouseRenderAccuracy(const char* string, Color color)
     int crosshairFrmWidth = artGetWidth(crosshairFrm);
     int crosshairFrmHeight = artGetHeight(crosshairFrm);
     unsigned char* crosshairFrmData = artGetFrameData(crosshairFrm);
+
+    // The label is to the right of the crosshair, unless a hand is in the way.
+    const int labelWidth = gGameMouseActionHitFrmWidth - crosshairFrmWidth;
+    const bool mirrored = gameMouseShowsOnLeft() && gGameMouseLastX - crosshairFrmWidth / 2 - labelWidth >= 0;
+    const int crosshairX = mirrored ? labelWidth : 0;
+    const int labelX = mirrored ? 0 : crosshairFrmWidth;
+    gGameMouseActionHitFrm->xOffsets[0] = static_cast<short>(gameMouseActionHitFrmOffsetX - crosshairX);
+
     blitBufferToBuffer(crosshairFrmData,
         crosshairFrmWidth,
         crosshairFrmHeight,
         crosshairFrmWidth,
-        gGameMouseActionHitFrmData,
+        gGameMouseActionHitFrmData + crosshairX,
         gGameMouseActionHitFrmWidth);
 
     int oldFont = fontGetCurrent();
     fontSetCurrent(101);
 
-    fontDrawText(gGameMouseActionHitFrmData + gGameMouseActionHitFrmWidth + crosshairFrmWidth + 1,
+    const int textX = mirrored ? std::max(labelWidth - fontGetStringWidth(string) - 1, 1) : 1;
+    fontDrawText(gGameMouseActionHitFrmData + gGameMouseActionHitFrmWidth + labelX + textX,
         string,
-        gGameMouseActionHitFrmWidth - crosshairFrmWidth,
+        labelWidth - textX + 1,
         gGameMouseActionHitFrmWidth,
         color);
 
-    bufferOutline(gGameMouseActionHitFrmData + crosshairFrmWidth,
-        gGameMouseActionHitFrmWidth - crosshairFrmWidth,
+    bufferOutline(gGameMouseActionHitFrmData + labelX,
+        labelWidth,
         gGameMouseActionHitFrmHeight,
         gGameMouseActionHitFrmWidth,
         COLOR_BLACK);
@@ -2634,6 +2698,7 @@ int gameMouseActionMenuInit()
     gGameMouseActionHitFrmHeight = artGetHeight(gGameMouseActionHitFrm);
     gGameMouseActionHitFrmDataSize = gGameMouseActionHitFrmWidth * gGameMouseActionHitFrmHeight;
     gGameMouseActionHitFrmData = artGetFrameData(gGameMouseActionHitFrm);
+    gameMouseActionHitFrmOffsetX = gGameMouseActionHitFrm->xOffsets[0];
 
     gGameMouseBouncingCursorFrmWidth = artGetWidth(gGameMouseBouncingCursorFrm);
     gGameMouseBouncingCursorFrmHeight = artGetHeight(gGameMouseBouncingCursorFrm);
@@ -2681,6 +2746,8 @@ void gameMouseActionMenuFree()
     gGameMouseHexCursorDataSize = 0;
 
     if (gGameMouseActionHitFrmHandle != INVALID_CACHE_ENTRY) {
+        // The art can stay in the cache.
+        gGameMouseActionHitFrm->xOffsets[0] = gameMouseActionHitFrmOffsetX;
         artUnlock(gGameMouseActionHitFrmHandle);
     }
     gGameMouseActionHitFrm = nullptr;

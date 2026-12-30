@@ -153,6 +153,8 @@ set(FALLOUT_ENGINE_SOURCES
     "src/interpreter.h"
     "src/inventory.cc"
     "src/inventory.h"
+    "src/ipad_screen.cc"
+    "src/ipad_screen.h"
     "src/item.cc"
     "src/item.h"
     "src/kb.cc"
@@ -210,6 +212,8 @@ set(FALLOUT_ENGINE_SOURCES
     "src/pcx.h"
     "src/pencil.cc"
     "src/pencil.h"
+    "src/pencil_options.cc"
+    "src/pencil_options.h"
     "src/pencil_wheel.cc"
     "src/pencil_wheel.h"
     "src/perk_defs.h"
@@ -442,6 +446,13 @@ if(APPLE)
             "os/ios/AppIcon.xcassets"
             "os/ios/LaunchScreen.storyboard"
         )
+
+        # The tool that makes ce.dat cannot run while building for iPad, so the
+        # file has to be made beforehand.
+        set(FALLOUT_CE_DAT "" CACHE FILEPATH "Ready-made ce.dat to put into the iPad app")
+        if(FALLOUT_CE_DAT)
+            list(APPEND RESOURCES "${FALLOUT_CE_DAT}")
+        endif()
 
         target_sources(${EXECUTABLE_NAME} PUBLIC ${RESOURCES})
         set_source_files_properties(${RESOURCES} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")

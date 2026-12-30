@@ -5,6 +5,8 @@
 #include <TargetConditionals.h>
 #endif
 
+#include "../../ipad_screen.h"
+
 namespace fallout {
 
 #if defined(__APPLE__) && TARGET_OS_IOS
@@ -16,9 +18,13 @@ namespace fallout {
 // the renderer, and this follows it.
 void pencilBridgeUpdate();
 
+// The screen of this iPad. Not affected by the display zoom from Settings.
+IpadScreen pencilBridgeGetScreen();
+
 #else
 
 inline void pencilBridgeUpdate() { }
+inline IpadScreen pencilBridgeGetScreen() { return {}; }
 
 #endif
 

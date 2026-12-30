@@ -327,9 +327,26 @@ struct PencilSettings {
     // Feel a tick in Pencil Pro when it finds something to interact with.
     bool haptics = true;
 
+    // The hand that holds Pencil hides whatever is on its side of the tip, so
+    // the action wheel and hover information are laid out around it.
+    bool left_handed = false;
+
     // A mouse stands in for Pencil: moving it hovers, the left button is the
     // tip, the right button squeezes, the middle button double-taps.
     bool simulate_with_mouse = false;
+};
+
+struct IpadSettings {
+    // Which iPad Pro the picture is made for: 11 or 13 inches, 0 to find out
+    // automatically, -1 to use the resolution from `ScreenSettings` instead.
+    int screen_size = 0;
+
+    // How many screen pixels wide a game pixel is. A larger picture is easier
+    // to read, a smaller one shows more of the map.
+    int picture_scale = 3;
+
+    // Pencil and iPad settings have been shown on the first start.
+    bool setup_done = false;
 };
 
 struct MapperSettings {
@@ -364,6 +381,7 @@ struct Settings {
     CombatAiSettings combat_ai;
     QolSettings qol;
     PencilSettings pencil;
+    IpadSettings ipad;
     MapperSettings mapper;
 };
 

@@ -116,8 +116,13 @@ bool gameMouseObjectsIsVisible();
 bool gameMouseIsActive();
 int gameMouseRenderPrimaryAction(int x, int y, GameMouseActionMenuItem menuItem, int width, int height);
 int _gmouse_3d_pick_frame_hot(int* x, int* y);
-int gameMouseRenderActionMenuItems(int x, int y, const GameMouseActionMenuItem* menuItems, int menuItemsCount, int width, int height);
+// The menu fits between `left` and `width`, and above `height`.
+int gameMouseRenderActionMenuItems(int x, int y, const GameMouseActionMenuItem* menuItems, int menuItemsCount, int width, int height, int left = 0);
 int gameMouseHighlightActionMenuItemAtIndex(int menuItemIndex);
+
+// The item of the last rendered menu that is level with `y`, given that the menu
+// was opened at `menuY`.
+int gameMouseGetActionMenuItemAt(int menuY, int y);
 void gameMouseLoadHighlightSettings();
 void gameMouseRemoveObjectOutline(Object* object);
 

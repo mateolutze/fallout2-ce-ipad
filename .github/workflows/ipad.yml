@@ -29,38 +29,63 @@ jobs:
 
       - name: Test
         run: |
-          c++ -std=c++17 -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc \
-            tests/pencil_test.cc src/pencil.cc -o /tmp/pencil_test
+          flags="-std=c++17 -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc"
+          c++ $flags tests/pencil_test.cc src/pencil.cc -o /tmp/pencil_test
+          c++ $flags tests/ipad_screen_test.cc src/ipad_screen.cc -o /tmp/ipad_screen_test
           /tmp/pencil_test
+          /tmp/ipad_screen_test
+
+  ce-dat:
+    name: Build ce.dat
+    uses: ./.github/workflows/reusable-build-ce-dat.yml
+    with:
+      preset: linux-x64-debug
 
   ipad:
-    name: iPad app
+    name: iPad app (${{ matrix.runner }})
 
-    runs-on: macos-15
+    needs: [ce-dat]
+    runs-on: ${{ matrix.runner }}
+
+    # Any of them will do. Apple silicon runners are in short supply at times.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - macos-15
+          - macos-15-intel
 
     steps:
       - name: Clone
         uses: actions/checkout@v7
 
+      - name: Download ce.dat
+        uses: actions/download-artifact@v8
+        with:
+          name: ce-dat
+          path: out/ce-dat
+
       - name: Configure
         run: |
+          xcodebuild -version
           cmake --preset ios \
+            -D FALLOUT_CE_DAT="$PWD/out/ce-dat/ce.dat" \
             -D CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
             -D CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED=NO
 
       - name: Build
         run: |
-          set -o pipefail
-          cmake --build --preset ios-release -- -quiet 2>&1 | tee build.log
+          cmake --build --preset ios-release -- -quiet
 
       - name: Pack
         run: |
           cd out/build/ios
           cpack -C RelWithDebInfo
+          unzip -l fallout2-ce.ipa
 
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
-          name: fallout-pencil-ipa
+          name: fallout-pencil-ipa-${{ matrix.runner }}
           path: out/build/ios/fallout2-ce.ipa
           retention-days: 14

@@ -3,6 +3,7 @@
 #include "audio_channels.h"
 #include "debug.h"
 #include "game_config.h"
+#include "ipad_screen.h"
 #include "platform_compat.h"
 #include "sound.h"
 
@@ -12,6 +13,10 @@
 #include <string>
 #include <type_traits>
 #include <vector>
+
+#if __APPLE__
+#include <TargetConditionals.h>
+#endif
 
 namespace fallout {
 
@@ -413,7 +418,14 @@ void initSettingsRegistry(bool isMapper)
     SETTING(action_wheel);
     SETTING_P(hover_steadiness, clamp(0.0, 4.0));
     SETTING(haptics);
+    SETTING(left_handed);
     SETTING(simulate_with_mouse);
+#undef SECT
+
+#define SECT ipad
+    SETTING_P(screen_size, clamp(kIpadScreenSizeCustom, kIpadScreenSize13));
+    SETTING_P(picture_scale, clamp(kIpadPictureScaleMin, kIpadPictureScaleMax));
+    SETTING(setup_done);
 #undef SECT
 
     if (isMapper) {
@@ -454,6 +466,12 @@ void initSettingsRegistry(bool isMapper)
 
 bool settingsInit(bool isMapper, int argc, char** argv)
 {
+#if __APPLE__ && TARGET_OS_IOS
+    // iPad Pro refreshes its screen 120 times a second. The cursor needs every
+    // one of them to keep up with the tip of Pencil.
+    settings.screen.max_fps = 0;
+#endif
+
     initSettingsRegistry(isMapper);
     for (size_t index = 0; index < settingsRegistry.size(); index++) {
         settingsRegistry[index].restartValue.reset();

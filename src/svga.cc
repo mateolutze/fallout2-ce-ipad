@@ -10,6 +10,10 @@
 
 #include <SDL.h>
 
+#if __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 #include "color.h"
 #include "config.h"
 #include "debug.h"
@@ -20,6 +24,7 @@
 #include "memory.h"
 #include "mouse.h"
 #include "movie.h"
+#include "platform/ios/pencil_bridge.h"
 #include "scan_unimplemented.h"
 #include "settings.h"
 #include "text_font.h"
@@ -284,6 +289,19 @@ int _GNW95_init_mode_ex(int width, int height, int bpp)
     width = settings.screen.resolution_x;
     height = settings.screen.resolution_y;
     int scale = settings.screen.scale;
+    WindowMode windowMode = settings.screen.windowed;
+
+    const IpadScreen ipadResolution = screenGetIpadResolution();
+    if (ipadResolution.isValid()) {
+        width = ipadResolution.width;
+        height = ipadResolution.height;
+        scale = 1;
+    }
+
+#if __APPLE__ && TARGET_OS_IOS
+    // There is nothing else on an iPad, but the config can come from a computer.
+    windowMode = WindowMode::Fullscreen;
+#endif
 
     // Only allow scaling if resulting game resolution is >= 640x480
     if ((width / scale) < 640 || (height / scale) < 480) {
@@ -293,7 +311,7 @@ int _GNW95_init_mode_ex(int width, int height, int bpp)
         height /= scale;
     }
 
-    if (_GNW95_init_window(width, height, settings.screen.windowed, scale) == -1) {
+    if (_GNW95_init_window(width, height, windowMode, scale) == -1) {
         return -1;
     }
 
@@ -633,6 +651,25 @@ float screenGetPixelsPerPoint()
 
     const float scale = farX - originX;
     return scale > 0.0f ? scale : 1.0f;
+}
+
+IpadScreen screenGetIpadResolution()
+{
+#if !(__APPLE__ && TARGET_OS_IOS)
+    if (!settings.pencil.simulate_with_mouse) {
+        return {};
+    }
+#endif
+
+    if (settings.ipad.screen_size == kIpadScreenSizeCustom) {
+        return {};
+    }
+
+    IpadScreen screen = ipadScreenOfSize(settings.ipad.screen_size);
+    if (!screen.isValid()) {
+        screen = pencilBridgeGetScreen();
+    }
+    return ipadScreenGetResolution(screen, settings.ipad.picture_scale);
 }
 
 void handleWindowDisplayChanged()

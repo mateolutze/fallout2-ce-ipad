@@ -16,6 +16,7 @@
 #include "memory.h"
 #include "message.h"
 #include "mouse.h"
+#include "pencil_options.h"
 #include "preferences.h"
 #include "scheduler.h"
 #include "settings.h"
@@ -25,6 +26,8 @@
 #include "tile.h"
 #include "window_manager.h"
 
+#include <vector>
+
 namespace fallout {
 
 #define OPTIONS_MENU_BUTTON_SAVE 500
@@ -33,6 +36,7 @@ namespace fallout {
 #define OPTIONS_MENU_BUTTON_EXIT 503
 #define OPTIONS_MENU_BUTTON_DONE 504
 #define OPTIONS_MENU_BUTTON_HELP 505
+#define OPTIONS_MENU_BUTTON_PENCIL 506
 
 typedef enum PauseWindowFrm {
     PAUSE_WINDOW_FRM_BACKGROUND,
@@ -107,6 +111,7 @@ static const OptionsMenuButtonSpec optionsMenuButtonSpecs[] = {
     { OPTIONS_MENU_BUTTON_SAVE, 0, false },
     { OPTIONS_MENU_BUTTON_LOAD, 1, false },
     { OPTIONS_MENU_BUTTON_PREFERENCES, 2, false },
+    { OPTIONS_MENU_BUTTON_PENCIL, -1, false },
     { OPTIONS_MENU_BUTTON_HELP, 0, true },
     { OPTIONS_MENU_BUTTON_EXIT, 3, false },
     { OPTIONS_MENU_BUTTON_DONE, 4, false },
@@ -116,6 +121,19 @@ static constexpr int optionsWindowButtonCount = (sizeof(optionsMenuButtonSpecs) 
 
 // 0x663878 opbtns
 static unsigned char* _opbtns[optionsWindowButtonCount];
+
+// Makes room for one more button by repeating a piece of the plate, which is
+// also how the background with the Help button was made.
+static std::vector<unsigned char> optionsExtendBackground(const ConstBuffer2D& background, int extraHeight)
+{
+    // Above the screws at the bottom.
+    const int seam = background.height - 30;
+    const unsigned char* data = background.data;
+
+    std::vector<unsigned char> extended(data, data + seam * background.width);
+    extended.insert(extended.end(), data + (seam - extraHeight) * background.width, data + background.height * background.width);
+    return extended;
+}
 
 static void optionsMessageListReset()
 {
@@ -174,6 +192,9 @@ int showOptions()
                 doPreferences(false);
                 messageListRepositorySetStandardMessageList(STANDARD_MESSAGE_LIST_OPTIONS, &preferencesMessageList);
                 break;
+            case OPTIONS_MENU_BUTTON_PENCIL:
+                pencilOptionsOpen();
+                break;
             case KEY_UPPERCASE_H:
             case KEY_LOWERCASE_H:
             case OPTIONS_MENU_BUTTON_HELP:
@@ -222,6 +243,8 @@ static int optionsWindowInit()
     int optionsWindowY = 0;
     int buttonY = 0;
     int buttonBufferIndex = 0;
+    int optionsWindowHeight = 0;
+    const bool optionsMenuPencilEnabled = pencilOptionsAreAvailable();
     char path[COMPAT_MAX_PATH];
 
     optionsWindowOldFont = fontGetCurrent();
@@ -274,12 +297,17 @@ static int optionsWindowInit()
         memcpy(_opbtns[index], _optionsFrmImages[buttonFrmIndex].getData(), static_cast<size_t>(_optionsFrmImages[OPTIONS_WINDOW_FRM_BUTTON_ON].getWidth()) * _optionsFrmImages[OPTIONS_WINDOW_FRM_BUTTON_ON].getHeight());
     }
 
+    optionsWindowHeight = _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getHeight();
+    if (optionsMenuPencilEnabled) {
+        optionsWindowHeight += _optionsFrmImages[OPTIONS_WINDOW_FRM_BUTTON_ON].getHeight() + 3;
+    }
+
     optionsWindowX = (screenGetWidth() - _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getWidth()) / 2;
-    optionsWindowY = (screenGetHeight() - _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getHeight()) / 2 - 60;
+    optionsWindowY = (screenGetHeight() - optionsWindowHeight) / 2 - 60;
     optionsWindow = windowCreate(optionsWindowX,
         optionsWindowY,
         _optionsFrmImages[0].getWidth(),
-        _optionsFrmImages[0].getHeight(),
+        optionsWindowHeight,
         static_cast<ColorWithFlags>(256),
         WINDOW_MODAL | WINDOW_DONT_MOVE_TOP);
 
@@ -301,7 +329,13 @@ static int optionsWindowInit()
     }
 
     optionsWindowBuffer = windowGetBuffer(optionsWindow);
-    memcpy(optionsWindowBuffer, _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getData(), static_cast<size_t>(_optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getWidth()) * _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getHeight());
+    if (optionsMenuPencilEnabled) {
+        const std::vector<unsigned char> background = optionsExtendBackground(_optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getBuffer(),
+            _optionsFrmImages[OPTIONS_WINDOW_FRM_BUTTON_ON].getHeight() + 3);
+        memcpy(optionsWindowBuffer, background.data(), background.size());
+    } else {
+        memcpy(optionsWindowBuffer, _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getData(), static_cast<size_t>(_optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getWidth()) * _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getHeight());
+    }
 
     fontSetCurrent(103);
 
@@ -313,8 +347,15 @@ static int optionsWindowInit()
             continue;
         }
 
+        if (buttonSpec.eventCode == OPTIONS_MENU_BUTTON_PENCIL && !optionsMenuPencilEnabled) {
+            continue;
+        }
+
         const char* msg = "ERROR";
-        if (buttonSpec.isCeMessage) {
+        if (buttonSpec.eventCode == OPTIONS_MENU_BUTTON_PENCIL) {
+            // It is a name, so it is the same in every language.
+            msg = "PENCIL";
+        } else if (buttonSpec.isCeMessage) {
             msg = getmsg(&ceOptionsMessageList, &preferencesMessageListItem, buttonSpec.labelMessageId);
         } else {
             msg = getmsg(&preferencesMessageList, &preferencesMessageListItem, buttonSpec.labelMessageId);
