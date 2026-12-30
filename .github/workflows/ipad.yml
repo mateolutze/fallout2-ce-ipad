@@ -34,6 +34,8 @@ jobs:
             c++ $flags tests/${name}_test.cc src/$name.cc -o /tmp/${name}_test
             /tmp/${name}_test
           done
+          c++ $flags tests/et_tu_setup_test.cc src/et_tu_setup.cc src/game_import.cc src/zip_reader.cc -lz -o /tmp/et_tu_setup_test
+          /tmp/et_tu_setup_test
 
   ce-dat:
     name: Build ce.dat
@@ -176,10 +178,12 @@ jobs:
         with:
           persist-credentials: false
           repository: rotators/Fo1in2
-          ref: 78023453f26d78a248cf91a3ae00a9e151743e09
+          # The version that the app downloads.
+          ref: v2.0.3911
           path: out/et-tu
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /Tools/UndatUI/undat_files.txt
             /Fallout2/Fallout1in2/
             !/Fallout2/Fallout1in2/mods/fo1_base/sound/
 
@@ -190,10 +194,11 @@ jobs:
         run: |
           python3 -m venv out/venv
           out/venv/bin/pip install --quiet pillow
-          out/venv/bin/python tests/stand_in_game.py out/et-tu "out/Fallout 2"
+          out/venv/bin/python tests/stand_in_game.py out/et-tu out/games
+          curl -sIL "$(grep -o 'https://github.com/rotators[^"]*' src/et_tu_setup.h)" | grep -iE "^(HTTP|content-length)"
           app=out/build/ios/RelWithDebInfo-iphonesimulator/fallout2-ce.app
           codesign --force --sign - "$app"
-          out/venv/bin/python tests/try_in_simulator.py "$app" "out/Fallout 2" out/pictures --print --minutes 12
+          out/venv/bin/python tests/try_in_simulator.py "$app" out/games out/pictures --print --minutes 12
 
       # They keep the machine so busy that nothing else gets done.
       - name: Stop the simulators

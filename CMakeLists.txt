@@ -122,8 +122,12 @@ set(FALLOUT_ENGINE_SOURCES
     "src/game_config_migration.h"
     "src/game_dialog.cc"
     "src/game_dialog.h"
+    "src/et_tu_setup.cc"
+    "src/et_tu_setup.h"
     "src/game_import.cc"
     "src/game_import.h"
+    "src/zip_reader.cc"
+    "src/zip_reader.h"
     "src/game_memory.cc"
     "src/game_memory.h"
     "src/game_mouse.cc"
@@ -393,6 +397,15 @@ if(IOS)
         "src/platform/ios/quick_toolbar.cc"
         "src/platform/ios/pencil_bridge.h"
         "src/platform/ios/pencil_bridge.mm"
+        "tools/dat_archive.cc"
+        "tools/dat_archive.h"
+        "tools/fo1_dat_lzss.cc"
+        "tools/fo1_dat_lzss.h"
+    )
+
+    set_source_files_properties(
+        "tools/dat_archive.cc"
+        PROPERTIES COMPILE_FLAGS "-iquote '${CMAKE_SOURCE_DIR}/src'"
     )
 
     set_source_files_properties(

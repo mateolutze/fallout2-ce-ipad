@@ -114,6 +114,7 @@ void testFallout2()
     const GameImportPlan plan = gameImportMakePlan(computer.string(), ipad.string());
     CHECK(plan.problem == GameImportProblem::None);
     CHECK((planned(plan) == std::set<std::string> { "master.dat", "critter.dat", "patch000.dat", "f2_res.dat", "data/sound/music/01hub.acm", "data/savegame/slot01/save.dat", "mods/mods_order.txt" }));
+    CHECK((plan.newFolders == std::vector<std::string> { ipad.string() }));
     CHECK(copyAll(plan));
     CHECK(get(ipad / "master.dat") == "master");
     CHECK(get(ipad / "data" / "sound" / "music" / "01hub.acm") == "music");
@@ -129,6 +130,7 @@ void testFallout2()
     put(computer / "patch000.dat", "a newer patch");
     const GameImportPlan update = gameImportMakePlan(computer.string(), ipad.string());
     CHECK((planned(update) == std::set<std::string> { "patch000.dat" }));
+    CHECK(update.newFolders.empty());
     CHECK(copyAll(update));
     CHECK(get(ipad / "patch000.dat") == "a newer patch");
     CHECK(get(ipad / "data" / "savegame" / "slot01" / "save.dat") == "iPad save, further in the game");
@@ -139,10 +141,11 @@ void testEtTu()
     reset();
     putFallout2();
     putEtTu(false);
-    const GameImportPlan unfinished = gameImportMakePlan(computer.string(), ipad.string());
-    CHECK(unfinished.problem == GameImportProblem::EtTuNotUnpacked);
-    CHECK(planned(unfinished).count("master.dat") == 1);
-    for (const std::string& name : planned(unfinished)) {
+    const GameImportPlan withoutGame = gameImportMakePlan(computer.string(), ipad.string());
+    CHECK(withoutGame.problem == GameImportProblem::None);
+    CHECK(planned(withoutGame).count("master.dat") == 1);
+    CHECK((withoutGame.newFolders == std::vector<std::string> { ipad.string() }));
+    for (const std::string& name : planned(withoutGame)) {
         CHECK(name.find("fallout1in2") == std::string::npos);
     }
 
@@ -172,6 +175,63 @@ void testEtTu()
 
     // The mod's own folder is an easy mistake to make.
     CHECK(gameImportMakePlan((computer / "Fallout1in2").string(), ipad.string()).problem == GameImportProblem::EtTuOnly);
+}
+
+void testUnfinished()
+{
+    // Nothing can be played until everything is there.
+    reset();
+    putFallout2();
+    GameImportPlan plan = gameImportMakePlan(computer.string(), ipad.string());
+    gameImportBegin(plan);
+    CHECK(copyAll(plan));
+    CHECK(gameImportIsUnfinished(ipad.string()));
+    CHECK(!gameImportCheckInstalled(ipad.string()).hasFallout2);
+
+    // It was interrupted at the very end. The next time there is nothing left
+    // to copy, and that is fine.
+    plan = gameImportMakePlan(computer.string(), ipad.string());
+    CHECK(plan.files.empty());
+    gameImportBegin(plan);
+    gameImportFinish(plan);
+    CHECK(!gameImportIsUnfinished(ipad.string()));
+    CHECK(gameImportCheckInstalled(ipad.string()).hasFallout2);
+
+    // Fallout 2 can still be played while the first one is on its way.
+    putEtTu(true);
+    plan = gameImportMakePlan(computer.string(), ipad.string());
+    CHECK((plan.newFolders == std::vector<std::string> { (ipad / "fallout1in2").string() }));
+    gameImportBegin(plan);
+    CHECK(copyAll(plan));
+    GameFolder installed = gameImportCheckInstalled(ipad.string());
+    CHECK(installed.hasFallout2 && !installed.hasFallout);
+    gameImportFinish(plan);
+    installed = gameImportCheckInstalled(ipad.string());
+    CHECK(installed.hasFallout2 && installed.hasFallout);
+
+    // An update that is interrupted leaves a game that worked before.
+    put(computer / "patch000.dat", "a newer patch");
+    plan = gameImportMakePlan(computer.string(), ipad.string());
+    CHECK(plan.files.size() == 1);
+    gameImportBegin(plan);
+    installed = gameImportCheckInstalled(ipad.string());
+    CHECK(installed.hasFallout2 && installed.hasFallout);
+}
+
+void testFallout1()
+{
+    // It has files of the same names.
+    reset();
+    put(computer / "MASTER.DAT", std::string("\0\0\0\x5C\0\0\0\x5C\0\0\0\0\0\0\0\0\x01.", 18));
+    put(computer / "CRITTER.DAT", std::string("\0\0\0\x01\0\0\0\x0A\0\0\0\0\0\0\0\0\x01.", 18));
+    put(computer / "falloutw.exe", "program");
+    CHECK(gameImportMakePlan(computer.string(), ipad.string()).problem == GameImportProblem::Fallout1);
+
+    // Fallout 2 on its own, starting with a compressed file or with a picture.
+    for (const std::string& start : { std::string("\x78\xDA 0123456789"), std::string("\0\0\0\4\0\x0A\0\0\0\1\0\0", 12), std::string("tiny") }) {
+        put(computer / "MASTER.DAT", start);
+        CHECK(gameImportMakePlan(computer.string(), ipad.string()).problem == GameImportProblem::None);
+    }
 }
 
 void testMistakes()
@@ -230,6 +290,8 @@ int main()
 {
     testFallout2();
     testEtTu();
+    testUnfinished();
+    testFallout1();
     testMistakes();
     testInterruptions();
     fs::remove_all(root);

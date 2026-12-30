@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Makes a stand-in for the games, so that the engine can be tested without them.
 
-The result looks like the Fallout 2 folder of a player who has set up Fallout Et
-Tu, but nothing in it comes from the games. The rules, maps and scripts are those
-of the open-source mod. The pictures, fonts and descriptions it expects to find
-in the games are drawn here: blocks for things, and blocks with heads for people.
+The result are two folders that look like those of Fallout 2 and of the first
+Fallout on a computer, but nothing in them comes from the games. There is just
+enough in them for the open-source mod Fallout Et Tu, which brings the rules, maps
+and scripts of the first game. The pictures, fonts and descriptions it expects to
+find in the games are drawn here: blocks for things, and blocks with heads for
+people.
 
     git clone https://github.com/rotators/Fo1in2
-    python3 tests/stand_in_game.py Fo1in2 "Fallout 2"
+    python3 tests/stand_in_game.py Fo1in2 games
 
 Needs Pillow.
 """
@@ -25,6 +27,48 @@ from PIL import Image, ImageDraw, ImageFont
 
 # How far a step in each of the six directions goes, in pixels.
 HEXES = [(16, -12), (32, 0), (16, 12), (-16, 12), (-32, 0), (-16, -12)]
+
+
+def lzss(data):
+    """Compresses data the way it is done in the first Fallout."""
+    result = bytearray()
+    latest = {}
+    position = 0
+    while position < len(data):
+        flags, group = 0, bytearray()
+        for bit in range(8):
+            if position >= len(data):
+                break
+            start, length = latest.get(data[position : position + 3], -1), 0
+            if start >= 0 and position - start <= 4078 and position + 3 <= len(data):
+                while length < 18 and position + length < len(data) and data[start + length] == data[position + length]:
+                    length += 1
+            if length >= 3:
+                offset = (4078 + start) & 0xFFF
+                group += bytes([offset & 0xFF, offset >> 4 & 0xF0 | length - 3])
+            else:
+                flags |= 1 << bit
+                length = 1
+                group.append(data[position])
+            for index in range(position, position + length):
+                latest[data[index : index + 3]] = index
+            position += length
+        result.append(flags)
+        result += group
+    return bytes(result)
+
+
+def pack_in_chunks(content):
+    """Files are cut into chunks, which can be compressed or not."""
+    result = b""
+    for start in range(0, len(content), 4096):
+        chunk = content[start : start + 4096]
+        packed = lzss(chunk)
+        if len(packed) < len(chunk):
+            result += struct.pack(">H", len(packed)) + packed
+        else:
+            result += struct.pack(">H", 0x8000 | len(chunk)) + chunk
+    return result
 
 
 def write_file(path, content):
@@ -74,6 +118,30 @@ class Folder:
             offset += len(stored)
         directory = struct.pack("<i", len(directory)) + b"".join(directory)
         write_file(path, b"".join(data) + directory + struct.pack("<ii", len(directory), offset + len(directory) + 8))
+
+    def write_old_archive(self, path):
+        """Writes a .dat file of the first Fallout, which starts with the names."""
+        folders = {}
+        for name in sorted(self.files):
+            folder, _, file = name.upper().replace("/", "\\").rpartition("\\")
+            folders.setdefault(folder or ".", []).append((file, self.files[name]))
+
+        def key(name):
+            return bytes([len(name)]) + name.encode("latin-1")
+
+        head = struct.pack(">4i", len(folders), len(folders), 0, 0) + b"".join(map(key, folders))
+        size = len(head) + sum(16 + sum(len(key(file)) + 16 for file, _ in files) for files in folders.values())
+        data = []
+        for files in folders.values():
+            head += struct.pack(">4i", len(files), len(files), 16, 0)
+            for file, content in files:
+                stored, flags = content, 0x20
+                if 0 < len(content) < 10000:
+                    stored, flags = pack_in_chunks(content), 0x40
+                head += key(file) + struct.pack(">4i", flags, size, len(content), 0 if flags == 0x20 else len(stored))
+                data.append(stored)
+                size += len(stored)
+        write_file(path, head + b"".join(data))
 
 
 class Painter:
@@ -297,7 +365,8 @@ def add_descriptions(folder, lists):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("mod", help="a copy of the Fallout Et Tu repository")
-    parser.add_argument("output", help="the Fallout 2 folder to make")
+    parser.add_argument("output", help="where to put the folders of the games")
+    parser.add_argument("--set-up", action="store_true", help="put the mod into the Fallout 2 folder, ready to play, like on a computer")
     arguments = parser.parse_args()
 
     et_tu = os.path.join(arguments.mod, "Fallout2", "Fallout1in2")
@@ -326,16 +395,42 @@ def main():
     critter = Folder()
     add_people(critter, mod, painter)
 
-    # What the installer of the mod unpacks from the first Fallout.
-    unpacked = Folder()
-    add_pictures(unpacked, mod, painter)
+    # What the installer of the mod gets from the first Fallout. Everything that
+    # is not on its list has to be in Fallout 2.
+    pictures = Folder()
+    add_pictures(pictures, mod, painter)
+    with open(os.path.join(arguments.mod, "Tools", "UndatUI", "undat_files.txt"), encoding="latin-1") as file:
+        listed = [line.strip().lower().replace("\\", "/") for line in file if line.strip()]
+    first = Folder()
+    for name in listed:
+        # Movies that are not there are skipped, while broken ones are not.
+        if not name.endswith(".mve"):
+            first.add(name, pictures.files.pop(name, b"a stand-in for " + name.encode("latin-1")))
+    for name, content in pictures.files.items():
+        master.add(name, content)
 
-    shutil.rmtree(arguments.output, ignore_errors=True)
-    os.makedirs(arguments.output)
-    master.write_archive(os.path.join(arguments.output, "master.dat"))
-    critter.write_archive(os.path.join(arguments.output, "critter.dat"))
+    fallout = os.path.join(arguments.output, "Fallout")
+    fallout2 = os.path.join(arguments.output, "Fallout 2")
+    for folder in (fallout, fallout2):
+        shutil.rmtree(folder, ignore_errors=True)
 
-    target = os.path.join(arguments.output, "Fallout1in2")
+    extra = Folder()
+    extra.add("readme.txt", "This is not needed for the mod.")
+    extra.files.update(first.files)
+    extra.write_old_archive(os.path.join(fallout, "MASTER.DAT"))
+    write_file(os.path.join(fallout, "CRITTER.DAT"), b"not needed for the mod")
+    write_file(os.path.join(fallout, "falloutw.exe"), b"not needed on an iPad")
+
+    master.write_archive(os.path.join(fallout2, "master.dat"))
+    critter.write_archive(os.path.join(fallout2, "critter.dat"))
+    # A bit of what else there is on a computer, which should stay there.
+    for name in ("fallout2.exe", "Extras/Manual.pdf"):
+        write_file(os.path.join(fallout2, name), b"not needed on an iPad")
+
+    if not arguments.set_up:
+        return
+
+    target = os.path.join(fallout2, "Fallout1in2")
     for name in ("Fallout2.cfg", "ddraw.ini", "f2_res.ini", "config", os.path.join("data", "config"), os.path.join("mods", "mods_order.txt"), os.path.join("mods", "sfall-mods.ini")):
         source = os.path.join(et_tu, name)
         if os.path.isdir(source):
@@ -344,11 +439,9 @@ def main():
             os.makedirs(os.path.dirname(os.path.join(target, name)), exist_ok=True)
             shutil.copyfile(source, os.path.join(target, name))
     mod.write(os.path.join(target, "mods", "fo1_base"))
-    unpacked.write(os.path.join(target, "data"))
-
-    # A bit of what else there is on a computer, which should stay there.
-    for name in ("fallout2.exe", "Fallout1in2/Fallout2.exe", "Fallout1in2/ddraw.dll", "Extras/Manual.pdf"):
-        write_file(os.path.join(arguments.output, name), b"not needed on an iPad")
+    first.write(os.path.join(target, "data"))
+    for name in ("Fallout2.exe", "ddraw.dll"):
+        write_file(os.path.join(target, name), b"not needed on an iPad")
 
 
 if __name__ == "__main__":

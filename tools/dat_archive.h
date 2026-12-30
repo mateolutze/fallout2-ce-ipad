@@ -44,6 +44,10 @@ public:
 
     static std::unique_ptr<DatArchive> open(const std::string& path);
 
+    // For when it can only be an archive of the first Fallout. `open` has to
+    // find out, and might take a damaged one for something else.
+    static std::unique_ptr<DatArchive> openFallout1(const std::string& path);
+
 private:
     void ensureEntryLookup() const;
 

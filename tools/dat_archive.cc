@@ -595,4 +595,9 @@ std::unique_ptr<DatArchive> DatArchive::open(const std::string& path)
     return Fo1Archive::open(path);
 }
 
+std::unique_ptr<DatArchive> DatArchive::openFallout1(const std::string& path)
+{
+    return Fo1Archive::open(path);
+}
+
 } // namespace fallout

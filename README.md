@@ -43,19 +43,18 @@ Tap **PENCIL** in the corner of the main menu, or in the options of a running ga
 
 You need an iPad that works with Apple Pencil Pro and has iPadOS 17.5 or later. The app is made for the M4 and M5 iPad Pro. You also need your own copy of [Fallout 2](https://www.gog.com/game/fallout_2).
 
-1. **Get the game folder ready.** Install Fallout 2 on a computer. Copy its folder to a USB-C drive or to iCloud Drive.
+1. **Get the game folder.** Install Fallout 2 on a computer, and copy its folder to a USB-C drive or to iCloud Drive.
 2. **Install the app.** Download `FalloutPencil.ipa` and put it on your iPad with [Sideloadly](https://sideloadly.io/) or [AltStore](https://altstore.io/). Apps installed with a free Apple Account stop working after 7 days and have to be installed again. Your saves stay.
 3. **Start the app** and choose the Fallout 2 folder. The app copies what it needs.
 
 ### Playing the first Fallout
 
-The first Fallout runs with the help of the mod [Fallout Et Tu](https://github.com/rotators/Fo1in2), for which you need both games. Set it up on the computer before step 1:
+It needs Fallout 2 as well, because it runs with the help of the mod [Fallout Et Tu](https://github.com/rotators/Fo1in2) by Rotators.
 
-1. Make a copy of the Fallout 2 folder outside of `C:\Program Files`.
-2. Unpack Fallout Et Tu into it, so that there is a folder called `Fallout1in2` inside.
-3. Start `UNDAT.EXE`, select `MASTER.DAT` of the first Fallout, and select the `Fallout1in2` folder as the target.
+1. Copy the folder of your own copy of the first Fallout to the drive too.
+2. In the app, tap **Add the first Fallout** and choose that folder.
 
-Then bring over the whole Fallout 2 folder as described above. The app finds both games and lets you choose.
+The app downloads the mod from its official page and sets it up. If you already have it set up on your computer, inside the Fallout 2 folder, the app brings it over together with Fallout 2.
 
 ### If something goes wrong
 

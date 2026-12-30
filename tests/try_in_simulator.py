@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Tries the app in iPad simulators, and takes pictures of what it shows.
 
-It starts without a game, brings one over from a folder, starts Fallout, and
-goes from the main menu to the first map. Simulators do not have Pencil, so this
-is done with the keyboard. What Pencil does is covered by the other tests.
+It starts without a game, brings over Fallout 2, adds the first Fallout, starts
+it, and goes from the main menu to the first map. Simulators do not have Pencil,
+so this is done with the keyboard. What Pencil does is covered by the other tests.
 
-    python3 tests/try_in_simulator.py fallout2-ce.app "Fallout 2" pictures
+    python3 tests/try_in_simulator.py fallout2-ce.app games pictures
 
-Needs a Mac with Xcode, an app built for the simulator, a stand-in for the games
-(see stand_in_game.py), and Pillow. With --print the pictures are also written
+Needs a Mac with Xcode, an app built for the simulator, the folder made by
+stand_in_game.py, and Pillow. With --print the pictures are also written
 to the output, for those who can see nothing but that.
 """
 
@@ -163,7 +163,7 @@ def is_plain(image):
     return image is None or len(image.quantize(64).getcolors()) < 4
 
 
-def try_ipad(simulator, app, game):
+def try_ipad(simulator, app, games):
     if not simulator.boot() or not simulator.install(app):
         return
 
@@ -173,27 +173,29 @@ def try_ipad(simulator, app, game):
     check(not is_plain(simulator.shoot("start")), "the start screen shows something")
     check(simulator.is_running(), "the app waits for a game")
 
-    # Bringing it over.
-    simulator.launch(FALLOUT_IMPORT=os.path.abspath(game))
+    # Bringing over Fallout 2.
+    simulator.launch(FALLOUT_IMPORT=os.path.abspath(os.path.join(games, "Fallout 2")))
     documents = simulator.documents()
-
-    def count():
-        return sum(len(names) for _, _, names in os.walk(documents))
-
-    last = [0, time.monotonic()]
-
-    def finished():
-        now = count()
-        if now != last[0]:
-            last[:] = [now, time.monotonic()]
-        return now > 0 and time.monotonic() - last[1] > 8
-
-    wait_for(finished, 240)
-    say("        %d files, %s" % (count(), sorted(os.listdir(documents))))
     folder = os.path.join(documents, "fallout1in2")
-    check(os.path.exists(os.path.join(folder, "mods", "fo1_base", "color.pal")), "the first Fallout is copied")
-    check(os.path.exists(os.path.join(documents, "master.dat")), "Fallout 2 is copied")
+
+    def is_finished(path):
+        return os.path.isdir(path) and not os.path.exists(os.path.join(path, ".unfinished"))
+
+    wait_for(lambda: os.path.exists(os.path.join(documents, "master.dat")) and is_finished(documents), 120)
+    check(os.path.exists(os.path.join(documents, "master.dat")) and is_finished(documents), "Fallout 2 is copied")
+    time.sleep(3)
     simulator.shoot("copied")
+
+    # Adding the first one, which downloads the mod.
+    simulator.launch(FALLOUT_ADD_FIRST=os.path.abspath(os.path.join(games, "Fallout")))
+    time.sleep(12)
+    simulator.shoot("downloading")
+    wait_for(lambda: is_finished(folder) or not simulator.is_running(), 480)
+    check(is_finished(folder), "the first Fallout is set up")
+    check(os.path.exists(os.path.join(folder, "data", "art", "tiles", "edg5000.frm")), "it has the files of the game")
+    say("        %d files, %s" % (sum(len(names) for _, _, names in os.walk(documents)), sorted(os.listdir(documents))))
+    time.sleep(3)
+    simulator.shoot("added")
     check(simulator.is_running(), "the app is still there")
 
     # Playing: DONE, new game, TAKE, inventory.
@@ -233,7 +235,7 @@ def try_ipad(simulator, app, game):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("app")
-    parser.add_argument("game", help="a Fallout 2 folder")
+    parser.add_argument("games", help="the folder with the stand-ins")
     parser.add_argument("pictures", help="where to put the pictures")
     parser.add_argument("--print", action="store_true", dest="print_pictures")
     parser.add_argument("--minutes", type=int, default=60, help="do not start with another iPad after this")
@@ -250,7 +252,7 @@ def main():
         print("\n=== %d inches" % size, flush=True)
         simulator = Simulator(size, arguments.pictures, arguments.print_pictures)
         try:
-            try_ipad(simulator, arguments.app, arguments.game)
+            try_ipad(simulator, arguments.app, arguments.games)
         except Exception as error:  # Go on with the other one.
             check(False, "%s: %s" % (type(error).__name__, error))
         finally:
