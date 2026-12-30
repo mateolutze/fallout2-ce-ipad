@@ -104,6 +104,11 @@ class Simulator:
         say("%s (%s)" % (self.name, self.udid))
         run("xcrun", "simctl", "boot", self.udid)
         code, output = run("xcrun", "simctl", "bootstatus", self.udid, "-b", timeout=600)
+        # Only this app can turn a simulator on its side.
+        run("defaults", "write", "com.apple.iphonesimulator", "DevicePreferences", "-dict-add", self.udid,
+            "<dict><key>SimulatorWindowOrientation</key><string>LandscapeRight</string><key>SimulatorWindowRotationAngle</key><real>270</real></dict>")
+        run("open", "-a", "Simulator", "--args", "-CurrentDeviceUDID", self.udid)
+        time.sleep(20)
         return check(code == 0, "the simulator starts: " + (self.name if code == 0 else output[-300:]))
 
     def install(self, app):
@@ -237,6 +242,7 @@ def main():
     parser.add_argument("app")
     parser.add_argument("games", help="the folder with the stand-ins")
     parser.add_argument("pictures", help="where to put the pictures")
+    parser.add_argument("--sizes", type=int, nargs="+", default=[11, 13], help="which iPads to try, in inches")
     parser.add_argument("--print", action="store_true", dest="print_pictures")
     parser.add_argument("--minutes", type=int, default=60, help="do not start with another iPad after this")
     arguments = parser.parse_args()
@@ -245,7 +251,7 @@ def main():
     reports = os.path.expanduser("~/Library/Logs/DiagnosticReports/fallout2-ce*")
     old_reports = set(glob.glob(reports))
 
-    for size in (11, 13):
+    for size in arguments.sizes:
         if time.monotonic() - start_time > arguments.minutes * 60:
             say("No time left for %d inches." % size)
             break

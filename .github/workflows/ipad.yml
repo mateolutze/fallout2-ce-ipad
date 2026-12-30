@@ -198,7 +198,9 @@ jobs:
           curl -sIL "$(grep -o 'https://github.com/rotators[^"]*' src/et_tu_setup.h)" | grep -iE "^(HTTP|content-length)"
           app=out/build/ios/RelWithDebInfo-iphonesimulator/fallout2-ce.app
           codesign --force --sign - "$app"
-          out/venv/bin/python tests/try_in_simulator.py "$app" out/games out/pictures --print --minutes 12
+          # There is often only time for one of them.
+          if (( GITHUB_RUN_NUMBER % 2 )); then sizes="13 11"; else sizes="11 13"; fi
+          out/venv/bin/python tests/try_in_simulator.py "$app" out/games out/pictures --sizes $sizes --print --minutes 12
 
       # They keep the machine so busy that nothing else gets done.
       - name: Stop the simulators

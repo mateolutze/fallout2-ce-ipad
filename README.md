@@ -44,7 +44,8 @@ Tap **PENCIL** in the corner of the main menu, or in the options of a running ga
 You need an iPad that works with Apple Pencil Pro and has iPadOS 17.5 or later. The app is made for the M4 and M5 iPad Pro. You also need your own copy of [Fallout 2](https://www.gog.com/game/fallout_2).
 
 1. **Get the game folder.** Install Fallout 2 on a computer, and copy its folder to a USB-C drive or to iCloud Drive.
-2. **Install the app.** Download `FalloutPencil.ipa` and put it on your iPad with [Sideloadly](https://sideloadly.io/) or [AltStore](https://altstore.io/). Apps installed with a free Apple Account stop working after 7 days and have to be installed again. Your saves stay.
+2. **Install the app.** Download `FalloutPencil.ipa` and put it on your iPad with [Sideloadly](https://sideloadly.io/) or [AltStore](https://altstore.io/), both of which need a computer. The first time, iPadOS wants you to trust your own Apple Account in Settings, *General*, *VPN & Device Management*, and to turn on *Developer Mode* in Settings, *Privacy & Security*.
+   With a free Apple Account the app stops opening after 7 days. Install it again on top of the old one, without deleting that, and your game and saves stay.
 3. **Start the app** and choose the Fallout 2 folder. The app copies what it needs.
 
 ### Playing the first Fallout

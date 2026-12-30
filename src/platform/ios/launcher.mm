@@ -196,7 +196,7 @@ enum class LauncherStage {
         _message.text = @"You need your own copy of Fallout 2.\n\n"
                         @"Copy its folder from your computer to a USB-C drive or to iCloud Drive, then choose the folder here.";
     } else if (!installed.hasFallout) {
-        _message.text = @"Fallout 2 is ready. If you have the first Fallout too, you can add it.";
+        _message.text = @"Fallout 2 is ready. You can also add the first Fallout.";
     } else {
         _message.text = @"";
     }
@@ -250,7 +250,7 @@ enum class LauncherStage {
         alertControllerWithTitle:@"Add the first Fallout"
                          message:@"Choose the folder of your own copy of the first Fallout. It has a file called MASTER.DAT in it.\n\n"
                                  @"The app then downloads Fallout Et Tu from github.com/rotators, a free mod that runs the first Fallout with the engine of the second. "
-                                 @"You need about 1.5 GB of free space."
+                                 @"The download has about 410 MB, and you need 1.5 GB of free space."
                   preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"Choose folder"
