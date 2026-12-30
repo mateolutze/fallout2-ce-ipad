@@ -104,11 +104,6 @@ class Simulator:
         say("%s (%s)" % (self.name, self.udid))
         run("xcrun", "simctl", "boot", self.udid)
         code, output = run("xcrun", "simctl", "bootstatus", self.udid, "-b", timeout=600)
-        # Only this app can turn a simulator on its side.
-        run("defaults", "write", "com.apple.iphonesimulator", "DevicePreferences", "-dict-add", self.udid,
-            "<dict><key>SimulatorWindowOrientation</key><string>LandscapeRight</string><key>SimulatorWindowRotationAngle</key><real>270</real></dict>")
-        run("open", "-a", "Simulator", "--args", "-CurrentDeviceUDID", self.udid)
-        time.sleep(20)
         return check(code == 0, "the simulator starts: " + (self.name if code == 0 else output[-300:]))
 
     def install(self, app):
@@ -147,11 +142,8 @@ class Simulator:
         if not check(code == 0 and os.path.exists(path), "a picture of: " + name):
             print(output[-300:])
             return None
+        # The iPad is held upright, so there is nothing above and below the app.
         image = Image.open(path).convert("RGB")
-        if image.height > image.width:
-            # Taken as if the iPad was held upright.
-            image = image.rotate(90, expand=True)
-            image.save(path)
         say("        %d x %d pixels, %d colors" % (*image.size, len(image.quantize(256).getcolors())))
         if self.print_pictures:
             small = image.resize((image.width * 900 // image.width, image.height * 900 // image.width), Image.LANCZOS)

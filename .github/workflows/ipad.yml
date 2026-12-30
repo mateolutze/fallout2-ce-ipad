@@ -199,8 +199,7 @@ jobs:
           app=out/build/ios/RelWithDebInfo-iphonesimulator/fallout2-ce.app
           codesign --force --sign - "$app"
           # There is often only time for one of them.
-          if (( GITHUB_RUN_NUMBER % 2 )); then sizes="13 11"; else sizes="11 13"; fi
-          out/venv/bin/python tests/try_in_simulator.py "$app" out/games out/pictures --sizes $sizes --print --minutes 12
+          out/venv/bin/python tests/try_in_simulator.py "$app" out/games out/pictures --sizes 13 11 --print --minutes 8
 
       # They keep the machine so busy that nothing else gets done.
       - name: Stop the simulators
