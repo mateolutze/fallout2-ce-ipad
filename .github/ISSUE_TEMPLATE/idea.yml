@@ -1,0 +1,10 @@
+name: Suggest an idea
+description: Something that would make Fallout Pencil better
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do?
+      description: What is hard or missing now, and how could it work with Pencil?
+    validations:
+      required: true

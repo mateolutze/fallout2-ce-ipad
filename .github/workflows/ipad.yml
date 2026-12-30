@@ -4,6 +4,13 @@ on:
   push:
     branches:
       - pencil-controls
+    # None of these end up in the app.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/workflows/**'
+      - 'os/windows/**'
   workflow_dispatch:
 
 concurrency:

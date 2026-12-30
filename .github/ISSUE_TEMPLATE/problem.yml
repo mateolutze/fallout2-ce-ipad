@@ -1,0 +1,47 @@
+name: Report a problem
+description: Something in Fallout Pencil does not work the way it should
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you get instead? Pictures help a lot.
+    validations:
+      required: true
+  - type: dropdown
+    id: game
+    attributes:
+      label: Which game?
+      options:
+        - The first Fallout
+        - Fallout 2
+        - Both, or before a game starts
+    validations:
+      required: true
+  - type: dropdown
+    id: ipad
+    attributes:
+      label: Which iPad?
+      options:
+        - iPad Pro 11-inch (M4)
+        - iPad Pro 11-inch (M5)
+        - iPad Pro 13-inch (M4)
+        - iPad Pro 13-inch (M5)
+        - Another one (please say which above)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: Of Fallout Pencil, and of iPadOS
+      placeholder: Beta 1, iPadOS 26.2
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: debug.log
+      description: |
+        You can drag the file here. It is in the Files app under On My iPad, Fallout Pencil, next to the game files. For the first Fallout, it is in the folder fallout1in2.
+        Please do not attach files of the games themselves.
