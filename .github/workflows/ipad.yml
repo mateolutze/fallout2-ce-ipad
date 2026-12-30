@@ -46,20 +46,44 @@ jobs:
 
     needs: [ce-dat]
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
 
-    # Any of them will do. Apple silicon runners are in short supply at times.
+    permissions:
+      contents: read
+      actions: read
+
+    # One Mac of each system will do. There is more than one to choose from as
+    # they are in short supply at times.
     strategy:
       fail-fast: false
       matrix:
-        runner:
-          - macos-15
-          - macos-15-intel
+        include:
+          - runner: macos-15
+            system: 15
+          - runner: macos-15-intel
+            system: 15
+          - runner: macos-26
+            system: 26
+          - runner: macos-26-intel
+            system: 26
 
     steps:
+      - name: See if another Mac was faster
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+            --jq '[.artifacts[].name | select(startswith("FalloutPencil-macos-${{ matrix.system }}"))] | length' || echo 0)
+          echo "There are $count already."
+          if [ "$count" = 0 ]; then echo "needed=true" >> "$GITHUB_OUTPUT"; fi
+
       - name: Clone
+        if: steps.look.outputs.needed
         uses: actions/checkout@v7
 
       - name: Download ce.dat
+        if: steps.look.outputs.needed
         uses: actions/download-artifact@v8
         with:
           name: ce-dat
@@ -67,6 +91,7 @@ jobs:
 
       # Checking what the compiler can do takes a quarter of an hour.
       - name: Cache
+        if: steps.look.outputs.needed
         uses: actions/cache@v5
         with:
           path: out/build/ios
@@ -74,6 +99,7 @@ jobs:
           restore-keys: ipad-${{ matrix.runner }}-
 
       - name: Configure
+        if: steps.look.outputs.needed
         run: |
           xcodebuild -version
           cmake --preset ios \
@@ -82,10 +108,12 @@ jobs:
             -D CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED=NO
 
       - name: Build
+        if: steps.look.outputs.needed
         run: |
           cmake --build --preset ios-release -- -quiet
 
       - name: Pack
+        if: steps.look.outputs.needed
         run: |
           rm -rf out/build/ios/_CPack_Packages out/build/ios/*.ipa
           (cd out/build/ios && cpack -C RelWithDebInfo)
@@ -95,6 +123,7 @@ jobs:
           unzip -l out/dist/FalloutPencil.ipa
 
       - name: Upload
+        if: steps.look.outputs.needed
         id: upload
         continue-on-error: true
         uses: actions/upload-artifact@v7
@@ -115,3 +144,48 @@ jobs:
           path: out/dist
           retention-days: 30
           overwrite: true
+
+      # The app is there. The rest is about finding out if it works, with a
+      # stand-in for the games.
+      - name: Build for the simulator
+        if: steps.look.outputs.needed
+        id: simulator
+        continue-on-error: true
+        run: |
+          cmake --build --preset ios-release --target fallout2-ce -- -quiet \
+            -sdk iphonesimulator ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO
+
+      - name: Get the rules and maps of Fallout Et Tu
+        if: steps.simulator.outcome == 'success'
+        id: mod
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: rotators/Fo1in2
+          ref: 78023453f26d78a248cf91a3ae00a9e151743e09
+          path: out/et-tu
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Fallout2/Fallout1in2/
+            !/Fallout2/Fallout1in2/mods/fo1_base/sound/
+
+      - name: Try it in the simulator
+        if: steps.mod.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 60
+        run: |
+          python3 -m venv out/venv
+          out/venv/bin/pip install --quiet pillow
+          out/venv/bin/python tests/stand_in_game.py out/et-tu "out/Fallout 2"
+          app=out/build/ios/RelWithDebInfo-iphonesimulator/fallout2-ce.app
+          codesign --force --sign - "$app"
+          out/venv/bin/python tests/try_in_simulator.py "$app" "out/Fallout 2" out/pictures --print
+
+      - name: Upload pictures
+        if: always() && steps.mod.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: Simulator-${{ matrix.runner }}
+          path: out/pictures
+          retention-days: 7

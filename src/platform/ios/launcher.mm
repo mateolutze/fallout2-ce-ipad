@@ -4,6 +4,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include <atomic>
+#include <stdlib.h>
 #include <string>
 #include <unistd.h>
 
@@ -378,6 +379,10 @@ void launcherRun(const char* documentsPath)
         }
 
         chdir(launcher.chosenFolder.fileSystemRepresentation);
+
+        // The settings of Fallout Et Tu leave it to this if there is a debug.log.
+        setenv("DEBUGACTIVE", "log", 0);
+
         window.hidden = YES;
         window.rootViewController = nil;
     }

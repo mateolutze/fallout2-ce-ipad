@@ -6,11 +6,23 @@
 #include <SDL.h>
 #include <SDL_syswm.h>
 
+#include "../../debug.h"
 #include "../../pencil.h"
 #include "../../settings.h"
 #include "../../svga.h"
 
 using namespace fallout;
+
+// Leaves a note in debug.log when something works for the first time. It is the
+// only way to find out what Pencil does on the iPad of somebody else.
+#define NOTE_ONCE(...)               \
+    do {                             \
+        static bool noted = false;   \
+        if (!noted) {                \
+            noted = true;            \
+            debugPrint(__VA_ARGS__); \
+        }                            \
+    } while (false)
 
 // Reports the tip of Pencil. It claims the touch right away, so SDL never gets
 // to see it and does not mistake it for a finger.
@@ -27,6 +39,7 @@ using namespace fallout;
     float x;
     float y;
     if (screenWindowToLogical(static_cast<float>(point.x), static_cast<float>(point.y), &x, &y)) {
+        NOTE_ONCE("Pencil: first touch, at %.1f, %.1f in the window and %.1f, %.1f in the game.\n", point.x, point.y, x, y);
         pencilHandleTip(phase, x, y, SDL_GetTicks());
     }
 }
@@ -182,6 +195,10 @@ using namespace fallout;
     _viewSize = view.bounds.size;
     _steadiness = steadiness;
     pencilConfigure(screenGetPixelsPerPoint(), static_cast<float>(steadiness));
+
+    const IpadScreen screen = pencilBridgeGetScreen();
+    debugPrint("Pencil: ready. The screen has %d x %d pixels, the window %.1f x %.1f points, the game %d x %d pixels.\n",
+        screen.width, screen.height, _viewSize.width, _viewSize.height, screenGetWidth(), screenGetHeight());
 }
 
 - (void)hover:(UIHoverGestureRecognizer*)recognizer
@@ -193,6 +210,7 @@ using namespace fallout;
         float x;
         float y;
         if (screenWindowToLogical(static_cast<float>(_lastPoint.x), static_cast<float>(_lastPoint.y), &x, &y)) {
+            NOTE_ONCE("Pencil: first hover, at %.1f, %.1f in the window and %.1f, %.1f in the game.\n", _lastPoint.x, _lastPoint.y, x, y);
             pencilHandleHover(x, y, SDL_GetTicks());
         }
         break;
@@ -205,6 +223,8 @@ using namespace fallout;
 
 - (void)pencilInteraction:(UIPencilInteraction*)interaction didReceiveSqueeze:(UIPencilInteractionSqueeze*)squeeze
 {
+    NOTE_ONCE("Pencil: first squeeze, phase %d, preferred action %d.\n", static_cast<int>(squeeze.phase), static_cast<int>(UIPencilInteraction.preferredSqueezeAction));
+
     // The player has turned squeezing off in Settings.
     if (UIPencilInteraction.preferredSqueezeAction == UIPencilPreferredActionIgnore) {
         return;
@@ -234,6 +254,8 @@ using namespace fallout;
 
 - (void)pencilInteraction:(UIPencilInteraction*)interaction didReceiveTap:(UIPencilInteractionTap*)tap
 {
+    NOTE_ONCE("Pencil: first double tap, preferred action %d.\n", static_cast<int>(UIPencilInteraction.preferredTapAction));
+
     if (UIPencilInteraction.preferredTapAction != UIPencilPreferredActionIgnore) {
         pencilHandleDoubleTap(SDL_GetTicks());
     }
