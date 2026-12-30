@@ -75,4 +75,10 @@ jobs:
 
       - name: Add it to the release
         if: github.event_name == 'release'
-        run: gh release upload "$TAG" app/FalloutPencil.ipa --clobber
+        run: |
+          gh release upload "$TAG" app/FalloutPencil.ipa --clobber
+          # A release without a text gets the one that was prepared for it.
+          notes="docs/release-notes/$TAG.md"
+          if [ -f "$notes" ] && [ -z "$(gh release view "$TAG" --json body --jq .body)" ]; then
+            gh release edit "$TAG" --notes-file "$notes"
+          fi
