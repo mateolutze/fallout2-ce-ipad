@@ -408,6 +408,14 @@ void initSettingsRegistry(bool isMapper)
     SETTING_P(critter_highlight, clamp(CritterHighlightMode::Off, CritterHighlightMode::Obstructed));
 #undef SECT
 
+#define SECT pencil
+    SETTING(enabled);
+    SETTING(action_wheel);
+    SETTING_P(hover_steadiness, clamp(0.0, 4.0));
+    SETTING(haptics);
+    SETTING(simulate_with_mouse);
+#undef SECT
+
     if (isMapper) {
 #define SECT mapper
         SETTING(override_librarian);

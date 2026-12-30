@@ -6,7 +6,8 @@ set(EXECUTABLE_NAME fallout2-ce)
 
 if(APPLE)
     if(IOS)
-        set(CMAKE_OSX_DEPLOYMENT_TARGET "12" CACHE STRING "")
+        # Apple Pencil Pro needs iPadOS 17.5.
+        set(CMAKE_OSX_DEPLOYMENT_TARGET "17.5" CACHE STRING "")
         set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "")
     else()
         set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "")
@@ -207,6 +208,10 @@ set(FALLOUT_ENGINE_SOURCES
     "src/party_member.h"
     "src/pcx.cc"
     "src/pcx.h"
+    "src/pencil.cc"
+    "src/pencil.h"
+    "src/pencil_wheel.cc"
+    "src/pencil_wheel.h"
     "src/perk_defs.h"
     "src/perk.cc"
     "src/perk.h"
@@ -378,6 +383,12 @@ if(IOS)
         "src/platform/ios/paths.mm"
         "src/platform/ios/quick_toolbar.h"
         "src/platform/ios/quick_toolbar.cc"
+        "src/platform/ios/pencil_bridge.h"
+        "src/platform/ios/pencil_bridge.mm"
+    )
+
+    set_source_files_properties("src/platform/ios/pencil_bridge.mm" PROPERTIES
+        COMPILE_FLAGS "-fobjc-arc"
     )
 endif()
 
@@ -438,12 +449,13 @@ if(APPLE)
         set_target_properties(${EXECUTABLE_NAME} PROPERTIES
             MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/os/ios/Info.plist"
             XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon"
-            XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "com.alexbatalov.fallout2-ce"
-            XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
+            # A modified version with its own saves, installs next to the original.
+            XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "io.github.mateolutze.fallout2-ce-ipad"
+            XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "2"
         )
 
         set(MACOSX_BUNDLE_BUNDLE_NAME "${EXECUTABLE_NAME}")
-        set(MACOSX_BUNDLE_DISPLAY_NAME "Fallout 2")
+        set(MACOSX_BUNDLE_DISPLAY_NAME "Fallout Pencil")
     else()
         set(RESOURCES
             "os/macos/fallout2-ce.icns"
@@ -466,7 +478,11 @@ if(APPLE)
         set(MACOSX_BUNDLE_DISPLAY_NAME "Fallout II")
     endif()
 
-    set(MACOSX_BUNDLE_GUI_IDENTIFIER "com.alexbatalov.fallout2-ce")
+    if(IOS)
+        set(MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.mateolutze.fallout2-ce-ipad")
+    else()
+        set(MACOSX_BUNDLE_GUI_IDENTIFIER "com.alexbatalov.fallout2-ce")
+    endif()
     set(MACOSX_BUNDLE_SHORT_VERSION_STRING "1.3.0")
     set(MACOSX_BUNDLE_BUNDLE_VERSION "1.3.0")
 endif()

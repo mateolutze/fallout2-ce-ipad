@@ -312,6 +312,26 @@ struct QolSettings {
     CritterHighlightMode critter_highlight = CritterHighlightMode::Obstructed;
 };
 
+struct PencilSettings {
+    // Apple Pencil support. When off, Pencil is just another finger.
+    bool enabled = true;
+
+    // Squeezing over the map opens the action wheel. When off, it switches
+    // between cursor modes like the right mouse button does.
+    bool action_wheel = true;
+
+    // How firmly the cursor is held still while Pencil hovers: 0 follows the
+    // tip exactly, higher values hide more of a shaky hand.
+    double hover_steadiness = 1.0;
+
+    // Feel a tick in Pencil Pro when it finds something to interact with.
+    bool haptics = true;
+
+    // A mouse stands in for Pencil: moving it hovers, the left button is the
+    // tip, the right button squeezes, the middle button double-taps.
+    bool simulate_with_mouse = false;
+};
+
 struct MapperSettings {
     bool override_librarian = false;
     bool librarian = false;
@@ -343,6 +363,7 @@ struct Settings {
     DebugSettings debug;
     CombatAiSettings combat_ai;
     QolSettings qol;
+    PencilSettings pencil;
     MapperSettings mapper;
 };
 

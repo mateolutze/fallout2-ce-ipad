@@ -1,0 +1,66 @@
+name: iPad
+
+on:
+  push:
+    branches:
+      - pencil-controls
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: Pencil logic tests
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Clone
+        uses: actions/checkout@v7
+
+      - name: Test
+        run: |
+          c++ -std=c++17 -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc \
+            tests/pencil_test.cc src/pencil.cc -o /tmp/pencil_test
+          /tmp/pencil_test
+
+  ipad:
+    name: iPad app
+
+    runs-on: macos-15
+
+    steps:
+      - name: Clone
+        uses: actions/checkout@v7
+
+      - name: Configure
+        run: |
+          cmake --preset ios \
+            -D CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
+            -D CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED=NO
+
+      - name: Build
+        run: |
+          set -o pipefail
+          cmake --build --preset ios-release -- -quiet 2>&1 | tee build.log
+
+      - name: Pack
+        run: |
+          cd out/build/ios
+          cpack -C RelWithDebInfo
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: fallout-pencil-ipa
+          path: out/build/ios/fallout2-ce.ipa
+          retention-days: 14

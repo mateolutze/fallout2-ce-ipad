@@ -84,6 +84,9 @@ void mouseGetWheel(int* x, int* y);
 void convertMouseWheelToArrowKey(int* keyCodePtr);
 MouseButtonEvent mouse_get_last_buttons();
 
+// Returns `true` once if the right button is down because Pencil was squeezed.
+bool mouseTakePencilSqueeze();
+
 } // namespace fallout
 
 #endif /* FALLOUT_MOUSE_H_ */

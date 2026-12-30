@@ -596,6 +596,45 @@ int screenGetRefreshRate()
     return displayRefreshRate;
 }
 
+bool screenWindowToLogical(float windowX, float windowY, float* logicalX, float* logicalY)
+{
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+    if (gSdlRenderer == nullptr) {
+        return false;
+    }
+
+    // SDL only takes whole window coordinates. The mapping is linear, so it can
+    // be worked out from two points without giving up the fraction.
+    constexpr int kSpan = 4096;
+    float originX;
+    float originY;
+    float farX;
+    float farY;
+    SDL_RenderWindowToLogical(gSdlRenderer, 0, 0, &originX, &originY);
+    SDL_RenderWindowToLogical(gSdlRenderer, kSpan, kSpan, &farX, &farY);
+
+    *logicalX = originX + windowX * (farX - originX) / kSpan;
+    *logicalY = originY + windowY * (farY - originY) / kSpan;
+    return true;
+#else
+    return false;
+#endif
+}
+
+float screenGetPixelsPerPoint()
+{
+    float originX;
+    float originY;
+    float farX;
+    float farY;
+    if (!screenWindowToLogical(0.0f, 0.0f, &originX, &originY) || !screenWindowToLogical(1.0f, 1.0f, &farX, &farY)) {
+        return 1.0f;
+    }
+
+    const float scale = farX - originX;
+    return scale > 0.0f ? scale : 1.0f;
+}
+
 void handleWindowDisplayChanged()
 {
     if (gSdlWindow == nullptr) {

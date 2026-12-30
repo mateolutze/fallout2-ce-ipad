@@ -49,6 +49,13 @@ int screenGetWidth();
 int screenGetHeight();
 int screenGetVisibleHeight();
 int screenGetRefreshRate();
+
+// Converts window coordinates to game pixels, taking scaling and black bars
+// into account. Points outside of the picture end up outside of the screen.
+bool screenWindowToLogical(float windowX, float windowY, float* logicalX, float* logicalY);
+
+// How many game pixels there are in one point of the window.
+float screenGetPixelsPerPoint();
 void handleWindowSizeChanged();
 void handleWindowDisplayChanged();
 void handleRenderTargetsReset();

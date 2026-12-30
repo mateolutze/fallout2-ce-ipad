@@ -285,6 +285,15 @@ void touch_process_gesture()
     }
 }
 
+void touch_cancel()
+{
+    for (int index = 0; index < MAX_TOUCHES; index++) {
+        touches[index].used = false;
+    }
+
+    currentGesture.type = kUnrecognized;
+}
+
 bool touch_get_gesture(Gesture* gesture)
 {
     if (gestureEventsQueue.empty()) {

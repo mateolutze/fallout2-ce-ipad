@@ -8,10 +8,13 @@
 
 #include "color.h"
 #include "dinput.h"
+#include "game_mouse.h"
 #include "input.h"
 #include "interface.h"
 #include "kb.h"
+#include "pencil.h"
 #include "platform/ios/quick_toolbar.h"
+#include "settings.h"
 #include "svga.h"
 #include "touch.h"
 #include "win32.h"
@@ -123,6 +126,12 @@ static int gMouseWheelX = 0;
 static int gMouseWheelY = 0;
 static bool pointerUsesTouch = false;
 
+// The right button is down because Pencil was squeezed.
+static bool pencilSqueezeClick = false;
+
+// A hand resting on the screen is ignored for this long after Pencil has left.
+static constexpr unsigned int kPalmGuardMs = 600;
+
 namespace {
 
     struct RelativeMotion {
@@ -151,6 +160,16 @@ namespace {
         return {
             std::clamp(position.x, _scr_size.left - _mouse_hotx, _scr_size.right - _mouse_hotx),
             std::clamp(position.y, _scr_size.top - _mouse_hoty, _scr_size.bottom - _mouse_hoty),
+        };
+    }
+
+    // A cursor at the very edge scrolls the map. Pencil leaves the cursor
+    // behind when it leaves the screen, which would scroll the map forever.
+    SDL_Point clampPencilPosition(SDL_Point position)
+    {
+        return {
+            std::clamp(position.x, _scr_size.left + 1, _scr_size.right - 1),
+            std::clamp(position.y, _scr_size.top + 1, _scr_size.bottom - 1),
         };
     }
 
@@ -288,6 +307,14 @@ SDL_Point mouseSampleCursorDrawPosition()
     // Refresh SDL's device state. The input update will drain the event queue.
     SDL_PumpEvents();
 
+    // Pencil can have moved since the last update, and drawing the cursor any
+    // later than that is easy to notice right next to the tip.
+    SDL_Point pencil;
+    if (gMouseInitialized && !gCursorIsHidden && !_mouse_disabled && pencilGetCursor(&pencil.x, &pencil.y)) {
+        pencil = clampPencilPosition(pencil);
+        return { pencil.x - _mouse_hotx, pencil.y - _mouse_hoty };
+    }
+
     if (!gMouseInitialized || gCursorIsHidden || _mouse_disabled || pointerUsesTouch || !gProgramIsActive) {
         return mouseGetCursorDrawPosition();
     }
@@ -421,24 +448,257 @@ static bool handleHudTapThrough(const Gesture& gesture)
 }
 #endif
 
+static bool mouseUpdateFromPencil()
+{
+    pencilSqueezeClick = false;
+
+    if (!pencilIsInUse()) {
+        return false;
+    }
+
+    // Some loops wait for the button to be released without looking at anything
+    // else, so this is their only chance to find out that it was.
+    SDL_PumpEvents();
+
+    static bool hadCursor = false;
+
+    PencilFrame frame;
+    if (!pencilPoll(&frame, SDL_GetTicks())) {
+        pencilSyncCursor(gMouseCursorX + _mouse_hotx, gMouseCursorY + _mouse_hoty);
+        hadCursor = false;
+        return false;
+    }
+
+    // If a finger or a mouse was holding the button, taking the cursor away
+    // from it is not a click.
+    if (!hadCursor && (last_buttons & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
+        mouseCancelLeftClick();
+    }
+    hadCursor = true;
+
+    // The cursor belongs to Pencil. Whatever a mouse or a trackpad has done in
+    // the meantime should not come up later. Scrolling is fine.
+    MouseData mouseData {};
+    mouseDeviceGetData(&mouseData);
+
+    pointerUsesTouch = true;
+
+    const SDL_Point position = clampPencilPosition({ frame.x, frame.y });
+
+    // The toolbar is not made of regular buttons.
+    static bool leftWasDown = false;
+    static bool pressedToolbar = false;
+    if (frame.leftDown && !leftWasDown) {
+        pressedToolbar = !touch_get_touchscreen_mode() && quickToolbarContainsPoint(position.x, position.y);
+    }
+    const bool released = !frame.leftDown && leftWasDown;
+    leftWasDown = frame.leftDown;
+
+    if (pressedToolbar) {
+        frame.leftDown = false;
+    }
+
+    MouseButtonEvent buttons = MouseButtonEvent::None;
+    if (frame.leftDown) {
+        buttons |= MouseButtonEvent::LeftButtonDown;
+    }
+    if (frame.rightDown) {
+        buttons |= MouseButtonEvent::RightButtonDown;
+        pencilSqueezeClick = true;
+    }
+
+    if (frame.cancelled) {
+        mouseCancelLeftClick();
+    }
+
+    _mouse_set_position(position.x, position.y);
+    if (!settings.pencil.simulate_with_mouse) {
+        // Leave the system cursor in the same place, it takes over from here.
+        mouseDeviceSetLogicalPosition(position.x, position.y);
+    }
+
+    _mouse_simulate_input(0, 0, buttons);
+
+    gMouseWheelX = mouseData.wheelX;
+    gMouseWheelY = mouseData.wheelY;
+    if (gMouseWheelX != 0 || gMouseWheelY != 0) {
+        gMouseEvent |= MouseButtonEvent::Wheel;
+        _raw_buttons |= MouseButtonEvent::Wheel;
+    }
+
+    if (pressedToolbar && released) {
+        pressedToolbar = false;
+        if (!frame.cancelled) {
+            quickToolbarHandleTap(position.x, position.y);
+        }
+    }
+
+    if (frame.doubleTapped && gameMouseIsActive()) {
+        enqueueInputEvent(KEY_LOWERCASE_B);
+    }
+
+    return true;
+}
+
+// Drags the map along with the fingers. The map moves in fixed steps, and no
+// more often than `mapScroll` allows.
+static void mouseDragMap(const Gesture& gesture)
+{
+    constexpr int kStepX = 32;
+    constexpr int kStepY = 24;
+    constexpr unsigned int kStepIntervalMs = 34;
+
+    static int lastX;
+    static int lastY;
+    static int pendingX;
+    static int pendingY;
+    static unsigned int lastStepTime;
+
+    if (gesture.state == kBegan) {
+        pendingX = 0;
+        pendingY = 0;
+    } else {
+        pendingX += gesture.x - lastX;
+        pendingY += gesture.y - lastY;
+    }
+    lastX = gesture.x;
+    lastY = gesture.y;
+
+    const unsigned int now = SDL_GetTicks();
+    if (now - lastStepTime < kStepIntervalMs) {
+        return;
+    }
+
+    // Rounds to the nearest step, with some slack so that it does not go back
+    // and forth between two of them.
+    const auto takeStep = [](int& pending, int step) {
+        if (abs(pending) * 8 < step * 5) {
+            return 0;
+        }
+        const int direction = pending > 0 ? 1 : -1;
+        pending -= direction * step;
+        return direction;
+    };
+
+    const int stepX = takeStep(pendingX, kStepX);
+    const int stepY = takeStep(pendingY, kStepY);
+    if (stepX != 0 || stepY != 0) {
+        lastStepTime = now;
+        gMouseWheelX = -stepX;
+        gMouseWheelY = stepY;
+        gMouseEvent |= MouseButtonEvent::Wheel;
+        _raw_buttons |= MouseButtonEvent::Wheel;
+    }
+}
+
+// Once Pencil is in use fingers take on a different role. They no longer steer
+// the cursor: they drag the map, and tap things directly. A hand resting on
+// the screen next to Pencil does nothing at all.
+//
+// `pencilActive` tells that Pencil has already updated the mouse this time.
+//
+// Returns `true` if there is nothing left to do for this gesture.
+static bool mouseHandleGestureNextToPencil(const Gesture& gesture, bool pencilActive)
+{
+    // The rest of the current gesture is ignored.
+    static bool ignored = false;
+
+    // The current gesture is holding the left button.
+    static bool holding = false;
+
+    if (gesture.state == kBegan) {
+        ignored = false;
+        holding = false;
+    }
+
+    const bool continuous = gesture.type == kPan || gesture.type == kLongPress;
+    const bool ended = gesture.state == kEnded;
+    const bool isPalm = gesture.numberOfTouches == 1 && pencilWasNear(kPalmGuardMs, SDL_GetTicks());
+
+    // The buttons are up as far as this gesture is concerned.
+    const auto releaseButtons = [pencilActive]() {
+        if (!pencilActive) {
+            _mouse_simulate_input(0, 0, MouseButtonEvent::None);
+        }
+    };
+
+    if (isPalm || (continuous && ignored)) {
+        if (holding && !pencilActive) {
+            mouseCancelLeftClick();
+        }
+        holding = false;
+        ignored = continuous && !ended;
+        releaseButtons();
+        return true;
+    }
+
+    if (gesture.type == kTap && gesture.numberOfTouches == 1) {
+        releaseButtons();
+        pencilQueueClick(static_cast<float>(gesture.x), static_cast<float>(gesture.y), SDL_GetTicks());
+        return true;
+    }
+
+    if (gameMouseIsActive()) {
+        if (gesture.type == kPan && gesture.numberOfTouches <= 2) {
+            releaseButtons();
+            mouseDragMap(gesture);
+            return true;
+        }
+
+        if (gesture.type == kLongPress && gesture.numberOfTouches == 1) {
+            releaseButtons();
+            return true;
+        }
+    }
+
+    // Gestures with three and more fingers are shortcuts, they do not touch
+    // the cursor. Everything else would fight over it.
+    if (pencilActive) {
+        return gesture.numberOfTouches < 3;
+    }
+
+    if (gesture.type == kLongPress && gesture.numberOfTouches == 1) {
+        if (gesture.state == kBegan) {
+            _mouse_set_position(gesture.x, gesture.y);
+        }
+        holding = !ended;
+    }
+
+    return false;
+}
+
+bool mouseTakePencilSqueeze()
+{
+    const bool squeezed = pencilSqueezeClick;
+    pencilSqueezeClick = false;
+    return squeezed;
+}
+
 // 0x4CA59C
 void _mouse_info()
 {
-    if (!gMouseInitialized) {
-        return;
-    }
-
-    if (gCursorIsHidden) {
-        return;
-    }
-
-    if (_mouse_disabled) {
+    if (!gMouseInitialized || gCursorIsHidden || _mouse_disabled) {
+        // Taps made while there is no cursor are not meant for whatever shows
+        // up along with it.
+        pencilSkip(SDL_GetTicks());
         return;
     }
 
     Gesture gesture;
-    pointerUsesTouch = touch_get_gesture(&gesture);
-    if (pointerUsesTouch) {
+    const bool hasGesture = touch_get_gesture(&gesture);
+
+    const bool pencilActive = mouseUpdateFromPencil();
+    pointerUsesTouch = pencilActive || hasGesture;
+
+    if (hasGesture && pencilIsInUse() && mouseHandleGestureNextToPencil(gesture, pencilActive)) {
+        return;
+    }
+
+    if (pencilActive && !hasGesture) {
+        return;
+    }
+
+    if (hasGesture) {
         static int prevx;
         static int prevy;
 
@@ -799,6 +1059,10 @@ void _mouse_get_raw_state(int* out_x, int* out_y, MouseButtonEvent* out_buttons)
 
     if (mouseData.buttons[1] != 0) {
         _raw_buttons |= MouseButtonEvent::RightButtonDown;
+    }
+
+    if (pencilTipIsDown()) {
+        _raw_buttons |= MouseButtonEvent::LeftButtonDown;
     }
 
     *out_x = _raw_x;

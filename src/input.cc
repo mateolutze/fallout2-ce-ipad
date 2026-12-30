@@ -15,6 +15,9 @@
 #include "memory.h"
 #include "mouse.h"
 #include "movie.h"
+#include "pencil.h"
+#include "platform/ios/pencil_bridge.h"
+#include "settings.h"
 #include "sfall_kb_helpers.h"
 #include "sfall_script_hooks.h"
 #include "svga.h"
@@ -312,6 +315,7 @@ void inputEventQueueReset()
         // A modal input flush must still honor renderer recovery.
         handleVideoEvent(e);
     }
+    pencilFlush();
     sfall_kb_clear_synthetic_key_events();
 }
 
@@ -1009,6 +1013,45 @@ static bool handleVideoEvent(const SDL_Event& event)
     return false;
 }
 
+// Lets a mouse stand in for Pencil, see `PencilSettings`.
+static bool handleMouseAsPencil(const SDL_Event& event)
+{
+    if (!settings.pencil.simulate_with_mouse) {
+        return false;
+    }
+
+    const unsigned int now = SDL_GetTicks();
+    switch (event.type) {
+    case SDL_MOUSEMOTION:
+        if (pencilTipIsDown()) {
+            pencilHandleTip(PencilTipPhase::Moved, event.motion.x, event.motion.y, now);
+        } else {
+            pencilHandleHover(event.motion.x, event.motion.y, now);
+        }
+        return true;
+    case SDL_MOUSEBUTTONDOWN:
+    case SDL_MOUSEBUTTONUP: {
+        const bool pressed = event.type == SDL_MOUSEBUTTONDOWN;
+        switch (event.button.button) {
+        case SDL_BUTTON_LEFT:
+            pencilHandleTip(pressed ? PencilTipPhase::Began : PencilTipPhase::Ended, event.button.x, event.button.y, now);
+            break;
+        case SDL_BUTTON_RIGHT:
+            pencilHandleSqueeze(pressed, now);
+            break;
+        case SDL_BUTTON_MIDDLE:
+            if (pressed) {
+                pencilHandleDoubleTap(now);
+            }
+            break;
+        }
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
 // 0x4C9CF0
 void _GNW95_process_message()
 {
@@ -1016,10 +1059,12 @@ void _GNW95_process_message()
     // is disabled, because if we ignore it, we'll never be able to reactivate
     // it again.
 
+    pencilBridgeUpdate();
+
     KeyboardData keyboardData;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
-        if (handleVideoEvent(e)) {
+        if (handleVideoEvent(e) || handleMouseAsPencil(e)) {
             continue;
         }
 
@@ -1034,7 +1079,11 @@ void _GNW95_process_message()
             handleMouseEvent(&e);
             break;
         case SDL_FINGERDOWN:
-            touch_handle_start(&(e.tfinger));
+            // Whatever touches the screen while the tip is on it is the hand
+            // that holds Pencil.
+            if (!pencilTipIsDown()) {
+                touch_handle_start(&(e.tfinger));
+            }
             break;
         case SDL_FINGERMOTION:
             touch_handle_move(&(e.tfinger));
@@ -1083,6 +1132,7 @@ void _GNW95_process_message()
                 break;
             case SDL_WINDOWEVENT_FOCUS_LOST:
                 gProgramIsActive = false;
+                pencilReset();
                 mouseDeviceInitMode();
                 audioEnginePause();
                 break;
@@ -1092,6 +1142,10 @@ void _GNW95_process_message()
             exit(EXIT_SUCCESS);
             break;
         }
+    }
+
+    if (pencilTipIsDown()) {
+        touch_cancel();
     }
 
     touch_process_gesture();

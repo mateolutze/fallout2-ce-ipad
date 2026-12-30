@@ -31,6 +31,8 @@
 #include "mouse.h"
 #include "object.h"
 #include "party_member.h"
+#include "pencil.h"
+#include "pencil_wheel.h"
 #include "proto.h"
 #include "proto_instance.h"
 #include "scheduler.h"
@@ -921,6 +923,10 @@ void gameMouseRefresh()
                     if (pointedObject != gGameMousePointedObject) {
                         gGameMousePointedObject = pointedObject;
                         objectLookAt(gDude, gGameMousePointedObject);
+
+                        if (primaryAction != GAME_MOUSE_ACTION_MENU_ITEM_INVALID && primaryAction != GAME_MOUSE_ACTION_MENU_ITEM_LOOK) {
+                            pencilPlayHaptic(SDL_GetTicks());
+                        }
                     }
                 }
             } else if (gGameMouseMode == GAME_MOUSE_MODE_CROSSHAIR) {
@@ -987,6 +993,7 @@ void gameMouseRefresh()
 
                     if (gGameMousePointedObject != pointedObject) {
                         gGameMousePointedObject = pointedObject;
+                        pencilPlayHaptic(SDL_GetTicks());
                     }
                 } else {
                     gGameMousePointedObject = nullptr;
@@ -1155,7 +1162,11 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
 
     if ((mouseEvent & MouseButtonEvent::RightButtonDown) != MouseButtonEvent::None) {
         if ((mouseEvent & MouseButtonEvent::RightButtonRepeat) == MouseButtonEvent::None && (gGameMouseHexCursor->flags & OBJECT_HIDDEN) == OBJECT_NONE) {
-            gameMouseCycleMode();
+            if (mouseTakePencilSqueeze() && settings.pencil.action_wheel) {
+                pencilWheelOpen(mouseX, mouseY);
+            } else {
+                gameMouseCycleMode();
+            }
         }
         return;
     }
@@ -1874,6 +1885,11 @@ void gameMouseObjectsHide()
         rectUnion(&rect1, &rect2, &rect1);
         tileWindowRefreshRect(&rect1, gElevation);
     }
+}
+
+bool gameMouseIsActive()
+{
+    return gGameMouseInitialized && _gmouse_enabled;
 }
 
 // 0x44CEB0 gmouse_3d_is_on

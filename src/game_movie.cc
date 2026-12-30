@@ -19,6 +19,7 @@
 #include "movie.h"
 #include "movie_effect.h"
 #include "palette.h"
+#include "pencil.h"
 #include "platform_compat.h"
 #include "settings.h"
 #include "svga.h"
@@ -250,6 +251,9 @@ int gameMoviePlay(GameMovie movie, GameMovieFlags flags)
     _zero_vid_mem();
     _movieRun(win, movieFilePath);
 
+    // Forget about the taps that were made before the movie.
+    pencilTakeSkippedTap();
+
     MouseButtonEvent pressed = MouseButtonEvent::None;
     MouseButtonEvent buttons;
     do {
@@ -259,6 +263,10 @@ int gameMoviePlay(GameMovie movie, GameMovieFlags flags)
 
         Gesture gesture;
         if (touch_get_gesture(&gesture) && gesture.state == kEnded) {
+            break;
+        }
+
+        if (pencilTakeSkippedTap()) {
             break;
         }
 

@@ -110,6 +110,10 @@ void gameMouseResetBouncingCursorFrmId();
 void gameMouseObjectsShow();
 void gameMouseObjectsHide();
 bool gameMouseObjectsIsVisible();
+
+// The player can walk around and interact with the map, as opposed to being in
+// a menu, a conversation, or watching something happen.
+bool gameMouseIsActive();
 int gameMouseRenderPrimaryAction(int x, int y, GameMouseActionMenuItem menuItem, int width, int height);
 int _gmouse_3d_pick_frame_hot(int* x, int* y);
 int gameMouseRenderActionMenuItems(int x, int y, const GameMouseActionMenuItem* menuItems, int menuItemsCount, int width, int height);
