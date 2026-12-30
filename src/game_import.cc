@@ -104,6 +104,17 @@ namespace {
 
     using Rule = GameFileRule;
 
+    bool hasFileInCloud(const fs::path& folder, const std::string& name)
+    {
+        std::error_code error;
+        for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+            if (gameImportToLower(gameImportGetNameInCloud(it->path().filename().string())) == name) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Decides what to do with a file. `path` is relative to a folder with a
     // game in it, in lower case, with forward slashes.
     Rule ruleFor(const std::string& path, bool etTu)
@@ -170,6 +181,12 @@ namespace {
                 continue;
             }
 
+            const std::string nameInCloud = gameImportGetNameInCloud(relative.substr(relative.rfind('/') + 1));
+            if (!nameInCloud.empty() && ruleFor(relative.substr(0, relative.rfind('/') + 1) + nameInCloud, etTu) != Rule::Skip) {
+                plan->problem = GameImportProblem::NotDownloaded;
+                return;
+            }
+
             const Rule rule = ruleFor(relative, etTu);
             if (rule == Rule::Skip || !it->is_regular_file(fileError)) {
                 continue;
@@ -199,6 +216,15 @@ std::string gameImportToLower(std::string string)
         return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch;
     });
     return string;
+}
+
+std::string gameImportGetNameInCloud(const std::string& name)
+{
+    constexpr char kSuffix[] = ".icloud";
+    if (name.size() <= sizeof(kSuffix) || name[0] != '.' || !endsWith(name, kSuffix)) {
+        return {};
+    }
+    return name.substr(1, name.size() - sizeof(kSuffix));
 }
 
 GameFolder gameImportCheckInstalled(const std::string& folder)
@@ -238,7 +264,11 @@ GameImportPlan gameImportMakePlan(const std::string& source, const std::string& 
     GameImportPlan plan;
 
     if (!isFallout2(source)) {
-        plan.problem = isEtTu(source) ? GameImportProblem::EtTuOnly : GameImportProblem::NotFallout2;
+        if (hasFileInCloud(source, "master.dat") || hasFileInCloud(source, "critter.dat")) {
+            plan.problem = GameImportProblem::NotDownloaded;
+        } else {
+            plan.problem = isEtTu(source) ? GameImportProblem::EtTuOnly : GameImportProblem::NotFallout2;
+        }
         return plan;
     }
 

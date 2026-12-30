@@ -234,6 +234,41 @@ void testFallout1()
     }
 }
 
+void testInCloud()
+{
+    CHECK(gameImportGetNameInCloud(".MASTER.DAT.icloud") == "MASTER.DAT");
+    CHECK(gameImportGetNameInCloud(".a.icloud") == "a");
+    CHECK(gameImportGetNameInCloud("..icloud").empty());
+    CHECK(gameImportGetNameInCloud(".icloud").empty());
+    CHECK(gameImportGetNameInCloud("MASTER.DAT.icloud").empty());
+    CHECK(gameImportGetNameInCloud(".DS_Store").empty());
+    CHECK(gameImportGetNameInCloud("").empty());
+
+    // Any file that matters.
+    for (const char* name : { "MASTER.DAT", "critter.dat", "patch000.dat", "DATA/Sound/Music/01HUB.ACM" }) {
+        reset();
+        putFallout2();
+        const fs::path file = computer / name;
+        fs::rename(file, file.parent_path() / ("." + file.filename().string() + ".icloud"));
+        CHECK(gameImportMakePlan(computer.string(), ipad.string()).problem == GameImportProblem::NotDownloaded);
+    }
+
+    // And in the mod.
+    reset();
+    putFallout2();
+    putEtTu(true);
+    const fs::path maps = computer / "Fallout1in2" / "mods" / "fo1_base" / "maps";
+    fs::rename(maps / "V13ENT.MAP", maps / ".V13ENT.MAP.icloud");
+    CHECK(gameImportMakePlan(computer.string(), ipad.string()).problem == GameImportProblem::NotDownloaded);
+
+    // But not others.
+    reset();
+    putFallout2();
+    fs::rename(computer / "fallout2.exe", computer / ".fallout2.exe.icloud");
+    fs::rename(computer / "Extras" / "Manual.pdf", computer / "Extras" / ".Manual.pdf.icloud");
+    CHECK(gameImportMakePlan(computer.string(), ipad.string()).problem == GameImportProblem::None);
+}
+
 void testMistakes()
 {
     reset();
@@ -292,6 +327,7 @@ int main()
     testEtTu();
     testUnfinished();
     testFallout1();
+    testInCloud();
     testMistakes();
     testInterruptions();
     fs::remove_all(root);

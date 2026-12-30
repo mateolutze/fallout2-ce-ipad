@@ -60,6 +60,7 @@ The app downloads the mod from its official page and sets it up. If you already 
 ### If something goes wrong
 
 - **Pencil takes a screenshot or opens a Quick Note** when you use it near the bottom corners: turn off both corners in Settings, *Apple Pencil*.
+- **The app says that files are still in iCloud**: in the Files app, touch and hold the folder of the game, and choose *Download Now*.
 - **Nothing happens when you squeeze**: in Settings, *Apple Pencil*, the squeeze must not be off or set to a shortcut.
 
 The app keeps a file called `debug.log` next to the game files. You can find it in the Files app under *On My iPad*, *Fallout Pencil*. Please attach it when you report a problem.

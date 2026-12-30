@@ -49,6 +49,10 @@ bool gameImportWriteFile(const std::string& path, const std::function<bool(std::
 
 std::string gameImportToLower(std::string string);
 
+// Files that are still in iCloud can leave a placeholder behind. Returns the
+// name of the file if `name` is the one of a placeholder, or an empty string.
+std::string gameImportGetNameInCloud(const std::string& name);
+
 enum class GameImportProblem {
     None,
 
@@ -60,6 +64,9 @@ enum class GameImportProblem {
 
     // The folder of Fallout Et Tu was picked instead of the one it is in.
     EtTuOnly,
+
+    // Some of the files are still in iCloud.
+    NotDownloaded,
 
 };
 

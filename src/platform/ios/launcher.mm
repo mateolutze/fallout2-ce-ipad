@@ -379,6 +379,14 @@ enum class LauncherStage {
     return [NSString stringWithFormat:@"There is not enough space on this iPad. The game needs %@ more.", missing];
 }
 
+// Returns what to tell the player if a folder is still in iCloud.
+- (NSString*)downloadFolder:(NSURL*)url
+{
+    [NSFileManager.defaultManager startDownloadingUbiquitousItemAtURL:url error:nil];
+    return @"Some files of this folder are still in iCloud.\n\n"
+           @"Go to the Files app, touch and hold the folder, and choose Download Now. Come back when that is done.";
+}
+
 - (NSString*)copyGameFrom:(NSURL*)url
 {
     const std::string destination = _folder.fileSystemRepresentation;
@@ -401,6 +409,9 @@ enum class LauncherStage {
     }
     if (plan.problem == GameImportProblem::EtTuOnly) {
         return @"This is the folder of Fallout Et Tu. Choose the Fallout 2 folder that it is in.";
+    }
+    if (plan.problem == GameImportProblem::NotDownloaded) {
+        return [self downloadFolder:url];
     }
 
     if (NSString* message = [self checkSpace:plan.totalSize]) {
@@ -458,6 +469,8 @@ enum class LauncherStage {
     for (NSString* name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:url.path error:nil]) {
         if ([name caseInsensitiveCompare:@"master.dat"] == NSOrderedSame) {
             gamePath = [url.path stringByAppendingPathComponent:name];
+        } else if (gameImportToLower(gameImportGetNameInCloud(name.UTF8String)) == "master.dat") {
+            return [self downloadFolder:url];
         }
     }
     if (gamePath == nil) {
